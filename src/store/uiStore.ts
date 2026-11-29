@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { PageId, Scope, SetupSection } from '../model/types'
 
 export const PAGES: PageId[] = ['home', 'months', 'setup']
-export const SECTIONS: SetupSection[] = ['pay', 'budget', 'accounts', 'condo', 'goal', 'assumptions']
+export const SECTIONS: SetupSection[] = ['goal', 'assumptions', 'accounts', 'condo', 'pay', 'budget']
 
 export interface Route {
   page: PageId
