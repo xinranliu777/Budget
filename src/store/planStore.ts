@@ -2,6 +2,7 @@ import { produce } from 'immer'
 import { temporal } from 'zundo'
 import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
+import { ensurePeriodSnapshots } from '../engine/accountSnapshots'
 import { createDefaultPlan } from '../model/defaults'
 import { clearTouchedPlaceholders } from '../model/placeholders'
 import { migratePlan } from '../model/schema'
@@ -63,7 +64,9 @@ export const usePlanStore = create<PlanState>()(
       hydrate: async (repo) => {
         repository = repo
         const loaded = await repo.load()
-        set({ plan: loaded ?? createDefaultPlan(), hydrated: true, notice: repo.lastLoadError ?? null })
+        const plan = loaded ?? createDefaultPlan()
+        ensurePeriodSnapshots(plan)
+        set({ plan, hydrated: true, notice: repo.lastLoadError ?? null })
         resetHistory()
       },
     })),
