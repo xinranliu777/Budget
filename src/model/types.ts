@@ -53,6 +53,8 @@ export interface Actuals {
   baseline: Baseline | null
   /** SimpleFIN account id → link. Missing id means it has never been chosen. */
   bankLinks: Record<string, BankLink>
+  /** Bearer token for /api/balances; synced with the household plan (same value as Vercel SYNC_SECRET). */
+  bankSyncToken?: string
 }
 
 export type CategoryId =
@@ -122,6 +124,15 @@ export interface PersonPayroll {
   preTaxPremiumsMonthly: number
 }
 
+/** Benefit rows hidden in Setup → Pay (values are kept). */
+export type PayBenefitFieldId =
+  | 'k401_traditional'
+  | 'k401_roth'
+  | 'k401_after_tax'
+  | 'employer_match'
+  | 'hsa'
+  | 'pre_tax_premiums'
+
 export interface PersonIra {
   annualContribution: number
   kind: 'roth' | 'traditional'
@@ -144,6 +155,8 @@ export interface Person {
   /** Where take-home savings go after the IRA contribution. */
   savingsAllocation: SavingsAllocation[]
   expenses: Expense[]
+  /** Payroll benefit fields collapsed in the Pay setup section. */
+  hiddenPayrollFields: PayBenefitFieldId[]
 }
 
 export interface RentalProperty {

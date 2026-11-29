@@ -9,6 +9,26 @@ export interface ExplainLine {
   kind?: 'add' | 'sub' | 'total' | 'note'
 }
 
+export function HelpTip({ title, children, className }: { title: string; children: ReactNode; className?: string }) {
+  return (
+    <Popover.Root>
+      <Popover.Trigger
+        className={cn('inline-flex size-5 shrink-0 items-center justify-center rounded-full text-faint transition-colors hover:bg-surface-2 hover:text-ink', className)}
+        aria-label={`About ${title}`}
+      >
+        <Info size={13} strokeWidth={2} />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content side="top" align="start" sideOffset={8} collisionPadding={16} className="popover-surface anim-pop z-50 w-[min(22rem,92vw)] rounded-2xl p-4 text-sm">
+          <div className="mb-2 font-medium text-ink">{title}</div>
+          <div className="space-y-2 text-xs leading-relaxed text-muted">{children}</div>
+          <Popover.Arrow className="fill-[var(--surface-2)]" />
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  )
+}
+
 export function Explain({ title, lines, note, className }: { title: string; lines: ExplainLine[]; note?: ReactNode; className?: string }) {
   return (
     <Popover.Root>

@@ -97,11 +97,13 @@ export function snapshotTotal(plan: Plan, snap: BalanceSnapshot, scope: Scope): 
 }
 
 interface Point {
-  i: number
+  month: MonthKey
   projection?: number
   baseline?: number
   update?: number
 }
+
+const INVESTED_CHART_KEYS = new Set(['projection', 'baseline', 'update'])
 
 export function InvestedChart({ scope, height = 280, years = 10 }: { scope: Scope; height?: number; years?: number }) {
   const plan = usePlan()
@@ -112,7 +114,7 @@ export function InvestedChart({ scope, height = 280, years = 10 }: { scope: Scop
   const start = [baseline?.startMonth, projStart, ...snapshots.map((s) => s.date.slice(0, 7))].filter((x): x is string => !!x).sort()[0]
   const end = addMonths(projStart, years * 12)
   const n = monthsBetween(start, end)
-  const pts: Point[] = Array.from({ length: n + 1 }, (_, i) => ({ i }))
+  const pts: Point[] = Array.from({ length: n + 1 }, (_, i) => ({ month: addMonths(start, i) }))
   const off = monthsBetween(start, projStart)
   for (let k = 0; k + off <= n && k < proj.monthly.length; k++) pts[k + off].projection = proj.monthly[k].investable[scope]
   if (baseline) {
@@ -125,15 +127,32 @@ export function InvestedChart({ scope, height = 280, years = 10 }: { scope: Scop
     const k = monthsBetween(start, s.date.slice(0, 7))
     if (k >= 0 && k <= n) pts[k].update = snapshotTotal(plan, s, scope)
   }
-  const label = (i: unknown) => monthLabel(addMonths(start, Number(i)))
+  const label = (m: unknown) => monthLabel(String(m) as MonthKey)
 
   return (
     <ResponsiveContainer width="100%" height={height}>
       <ComposedChart data={pts} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
         <CartesianGrid {...GRID_PROPS} />
-        <XAxis dataKey="i" type="number" domain={[0, n]} {...AXIS_PROPS} ticks={pts.filter((p) => addMonths(start, p.i).endsWith('-01')).map((p) => p.i)} tickFormatter={(i: number) => addMonths(start, i).slice(0, 4)} />
+        <XAxis
+          dataKey="month"
+          type="category"
+          {...AXIS_PROPS}
+          ticks={pts.filter((p) => p.month.endsWith('-01')).map((p) => p.month)}
+          tickFormatter={(m) => String(m).slice(0, 4)}
+          interval="preserveStartEnd"
+        />
         <YAxis {...AXIS_PROPS} width={56} tickFormatter={(v: number) => compact(v)} />
-        <Tooltip content={(p) => <ChartTooltip {...p} format={(v) => money(v)} labelFormat={label} />} />
+        <Tooltip
+          content={(p) => (
+            <ChartTooltip
+              active={p.active}
+              label={p.label}
+              payload={p.payload?.filter((row) => INVESTED_CHART_KEYS.has(String(row.dataKey)))}
+              format={(v) => money(v)}
+              labelFormat={label}
+            />
+          )}
+        />
         {baseline && <Line dataKey="baseline" name="Baseline" stroke="var(--faint)" strokeWidth={1.5} strokeDasharray="5 4" dot={false} isAnimationActive={false} />}
         <Line dataKey="projection" name="Projection" stroke="var(--accent)" strokeWidth={2} dot={false} connectNulls isAnimationActive={false} />
         <Scatter dataKey="update" name="Balance update" fill="var(--positive)" isAnimationActive={false} />

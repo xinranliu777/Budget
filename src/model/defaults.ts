@@ -41,6 +41,7 @@ function person(id: PersonId, name: string, expenses: Expense[]): Person {
     savingsRatePct: 63,
     savingsAllocation: [{ accountId: `${id}-brokerage`, pct: 100 }],
     expenses,
+    hiddenPayrollFields: [],
   }
 }
 
