@@ -1,6 +1,7 @@
+import { migrateLegacyPeriodSnapshots } from '../engine/accountSnapshots'
 import { createDefaultPlan } from './defaults'
 import { alignPlanStartYear } from './planStartYear'
-import type { PeriodAccountSnapshot, Plan } from './types'
+import type { Plan, PlanSnapshot } from './types'
 
 export const SCHEMA_VERSION = 2 as const
 
@@ -51,19 +52,19 @@ export function migratePlan(raw: unknown): Plan {
     typeof (plan.actuals as { bankSyncToken?: unknown }).bankSyncToken === 'string'
       ? ((plan.actuals as { bankSyncToken: string }).bankSyncToken.trim() || undefined)
       : undefined
-  const periodSnapshots: PeriodAccountSnapshot[] = Array.isArray(plan.actuals.periodSnapshots)
-    ? plan.actuals.periodSnapshots.filter(
-        (s) => isRecord(s) && typeof s.key === 'string' && typeof s.asOf === 'string' && isRecord(s.balances),
-      )
+  const rawActuals = isRecord(plan.actuals) ? plan.actuals : {}
+  const planSnapshots = Array.isArray(rawActuals.planSnapshots)
+    ? (rawActuals.planSnapshots as unknown[]).filter((s) => isRecord(s) && isRecord((s as PlanSnapshot).period) && isRecord((s as PlanSnapshot).accountBalances))
     : []
   plan.actuals = {
     months,
     snapshots: plan.actuals.snapshots.filter((s) => isRecord(s) && typeof s.date === 'string' && isRecord(s.balances)),
-    periodSnapshots,
+    planSnapshots: planSnapshots as Plan['actuals']['planSnapshots'],
     baseline: isRecord(plan.actuals.baseline) && isRecord(plan.actuals.baseline.invested) ? plan.actuals.baseline : null,
     bankLinks,
     bankSyncToken,
   }
+  migrateLegacyPeriodSnapshots(plan)
   plan.schemaVersion = SCHEMA_VERSION
   alignPlanStartYear(plan)
   return plan

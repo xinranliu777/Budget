@@ -5,7 +5,8 @@ export type Scope = PersonId | 'household'
 export type ThemeId = 'midnight' | 'aurora' | 'dusk' | 'daylight'
 /** Calendar year the plan starts; projections use getTables(planYear + t) for each year t. */
 export type PlanYear = number
-export type PageId = 'home' | 'months' | 'setup'
+export type PageId = 'home' | 'budgeting' | 'setup'
+export type SetupTab = 'goals' | 'finances'
 export type SetupSection = 'pay' | 'budget' | 'accounts' | 'condo' | 'goal' | 'assumptions'
 
 export interface Insight {
@@ -44,13 +45,21 @@ export interface PeriodRef {
   month?: number
 }
 
-/** Frozen balances for a period chip (`y:2026`, `m:2026-11`). Current balances live on `plan.accounts`. */
+/** Durable row: point-in-time plan slice (extend with more fields later). */
+export interface PlanSnapshot {
+  id: string
+  period: PeriodRef
+  asOf: string
+  source: 'auto' | 'manual'
+  updatedAt: string
+  accountBalances: Record<string, number>
+}
+
+/** @deprecated Migrated into `planSnapshots`. */
 export interface PeriodAccountSnapshot {
-  /** `y:YYYY` or `m:YYYY-MM` */
   key: string
   asOf: string
   balances: Record<string, number>
-  /** True when created by rollover / first seed rather than a manual capture. */
   auto?: boolean
 }
 
@@ -69,7 +78,7 @@ export interface BankLink {
 export interface Actuals {
   months: Record<MonthKey, MonthCheckIn>
   snapshots: BalanceSnapshot[]
-  periodSnapshots: PeriodAccountSnapshot[]
+  planSnapshots: PlanSnapshot[]
   baseline: Baseline | null
   /** SimpleFIN account id → link. Missing id means it has never been chosen. */
   bankLinks: Record<string, BankLink>

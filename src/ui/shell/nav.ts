@@ -11,7 +11,7 @@ export interface NavItem {
 
 export const NAV: NavItem[] = [
   { id: 'home', label: 'Home', title: 'Home', subtitle: 'This month and whether you’re on track', icon: House },
-  { id: 'months', label: 'Months', title: 'Months', subtitle: 'Spending by month and balance updates', icon: CalendarDays },
+  { id: 'budgeting', label: 'Budgeting', title: 'Budgeting', subtitle: 'Spending by month and balance updates', icon: CalendarDays },
   { id: 'setup', label: 'Setup', title: 'Setup', subtitle: 'Pay, budget, accounts, condo and goal', icon: SlidersHorizontal },
 ]
 

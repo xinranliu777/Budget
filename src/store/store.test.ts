@@ -137,7 +137,8 @@ describe('selectors', () => {
 describe('routeFromHash', () => {
   it('parses known pages and falls back to home', () => {
     expect(routeFromHash('#/setup/budget')).toEqual({ page: 'setup', section: 'budget' })
-    expect(routeFromHash('#/months')).toEqual({ page: 'months', section: null })
+    expect(routeFromHash('#/budgeting')).toEqual({ page: 'budgeting', section: null })
+    expect(routeFromHash('#/months')).toEqual({ page: 'budgeting', section: null })
     expect(routeFromHash('#/nope')).toEqual({ page: 'home', section: null })
     expect(routeFromHash('')).toEqual({ page: 'home', section: null })
   })

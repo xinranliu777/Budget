@@ -3,9 +3,9 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { toUSD } from '../../engine/money'
 import { PLACEHOLDERS } from '../../model/placeholders'
-import type { SetupSection } from '../../model/types'
+import type { SetupSection, SetupTab } from '../../model/types'
 import { useGoal, useMonthPlan, usePlan, usePlanResult } from '../../store/selectors'
-import { SECTIONS, useUiStore } from '../../store/uiStore'
+import { FINANCES_SECTIONS, GOALS_SECTIONS, SECTIONS, useUiStore } from '../../store/uiStore'
 import { cn } from '../cn'
 import { Badge } from '../components/feedback'
 import { formatCurrency, formatPct, useMoney } from '../format'
@@ -13,6 +13,7 @@ import { AccountsSection } from './setup/AccountsSection'
 import { AssumptionsSection } from './setup/AssumptionsSection'
 import { BudgetSection } from './setup/BudgetSection'
 import { CondoSection } from './setup/CondoSection'
+import { FinancesPeriodChips } from './setup/FinancesPeriodChips'
 import { GoalSection } from './setup/GoalSection'
 import { PaySection } from './setup/PaySection'
 
@@ -51,6 +52,28 @@ function useSummaries(): Record<SetupSection, string> {
     goal: `${compact(goal.target.today)} by ${MONTHS[goal.target.month - 1]} ${goal.target.year}`,
     assumptions: `${formatPct(a.stockReturnPct, 1)} returns · ${formatPct(a.inflationPct, 1)} inflation`,
   }
+}
+
+function SetupTabBar({ tab, onChange }: { tab: SetupTab; onChange: (t: SetupTab) => void }) {
+  const chip = (id: SetupTab, label: string) => (
+    <button
+      key={id}
+      type="button"
+      onClick={() => onChange(id)}
+      className={cn(
+        'rounded-xl px-4 py-2 text-sm font-medium transition-colors',
+        tab === id ? 'bg-accent/15 text-accent' : 'text-muted hover:bg-surface-2 hover:text-ink',
+      )}
+    >
+      {label}
+    </button>
+  )
+  return (
+    <div className="glass flex flex-wrap gap-1 rounded-2xl p-1.5">
+      {chip('goals', 'Setup')}
+      {chip('finances', 'Finances')}
+    </div>
+  )
 }
 
 function Section({ id, open, onToggle, summary, placeholders }: { id: SetupSection; open: boolean; onToggle: () => void; summary: string; placeholders: number }) {
@@ -99,6 +122,8 @@ function Section({ id, open, onToggle, summary, placeholders }: { id: SetupSecti
 export function SetupPage() {
   const plan = usePlan()
   const target = useUiStore((s) => s.section)
+  const setupTab = useUiStore((s) => s.setupTab)
+  const setSetupTab = useUiStore((s) => s.setSetupTab)
   const [open, setOpen] = useState<Set<SetupSection>>(() => new Set(target ? [target] : []))
   const [synced, setSynced] = useState(target)
   if (target !== synced) {
@@ -109,9 +134,20 @@ export function SetupPage() {
   const counts = {} as Record<SetupSection, number>
   for (const s of SECTIONS) counts[s] = plan.placeholders.filter((k) => PLACEHOLDERS[k]?.section === s).length
 
+  const sections = setupTab === 'goals' ? GOALS_SECTIONS : FINANCES_SECTIONS
+
   return (
     <div className="space-y-3">
-      {SECTIONS.map((id) => (
+      <SetupTabBar
+        tab={setupTab}
+        onChange={(tab) => {
+          setSetupTab(tab)
+          const list = tab === 'goals' ? GOALS_SECTIONS : FINANCES_SECTIONS
+          if (target && !list.includes(target)) useUiStore.getState().setPage('setup', list[0])
+        }}
+      />
+      {setupTab === 'finances' && <FinancesPeriodChips />}
+      {sections.map((id) => (
         <Section
           key={id}
           id={id}

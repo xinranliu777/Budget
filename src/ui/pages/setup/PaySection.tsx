@@ -8,7 +8,7 @@ import { usePlan, usePlanResult } from '../../../store/selectors'
 import { Card, StatRow } from '../../components/Card'
 import { EditableNumber, EditableText, Field, MoneyField, NumberField, Segmented, Switch } from '../../components/inputs'
 import { HelpTip } from '../../components/overlays'
-import { benefitLimitsForYear, PAY_BENEFIT_LABEL, payBenefitGuide } from '../../guidance/benefits'
+import { benefitLimitsForYear, iraGuide, PAY_BENEFIT_LABEL, payBenefitGuide } from '../../guidance/benefits'
 import { cn } from '../../cn'
 import { formatCurrency, formatPct, useMoney } from '../../format'
 
@@ -260,6 +260,40 @@ function BenefitsCard({ person, result }: { person: Person; result: PersonResult
           />
         </DismissibleRow>
       )}
+      <div className="border-t border-line pt-3">
+        <MoneyField
+          label={
+            <span className="inline-flex items-center gap-1.5">
+              Yearly IRA contribution
+              <HelpTip title={iraGuide(limits, result.rothIraAllowedDirect).title}>
+                {iraGuide(limits, result.rothIraAllowedDirect).paragraphs.map((p) => (
+                  <p key={p.slice(0, 24)}>{p}</p>
+                ))}
+              </HelpTip>
+            </span>
+          }
+          hint={
+            result.rothIraAllowedDirect
+              ? `Direct Roth allowed · ${money(limits.ira)} ${limits.year} limit`
+              : `Backdoor Roth at this income · max ${money(result.iraLimit)}`
+          }
+          value={person.ira.annualContribution}
+          onChange={(v) => set((p) => void (p.ira.annualContribution = v))}
+          max={result.iraLimit}
+          step={500}
+        />
+        <Field label="IRA type">
+          <Segmented
+            size="sm"
+            value={person.ira.kind}
+            onChange={(v) => set((p) => void (p.ira.kind = v))}
+            options={[
+              { value: 'roth', label: 'Roth' },
+              { value: 'traditional', label: 'Traditional' },
+            ]}
+          />
+        </Field>
+      </div>
       <HiddenBenefitsTray ids={hiddenIds} onRestore={restore} />
       {result.caps.length > 0 && (
         <div className="mt-3 space-y-1.5">
