@@ -65,12 +65,12 @@ export interface PersonResult {
   passive: { allowed: number; suspended: number }
 }
 
-function deferralLimit(t: TaxTables, age: number): number {
+export function deferralLimit(t: TaxTables, age: number): number {
   const catchUp = age >= 60 && age <= 63 ? t.limits.k401CatchUp6063 : age >= 50 ? t.limits.k401CatchUp50 : 0
   return t.limits.k401 + catchUp
 }
 
-function hsaLimit(t: TaxTables, coverage: Person['payroll']['hsaCoverage'], age: number): number {
+export function hsaLimit(t: TaxTables, coverage: Person['payroll']['hsaCoverage'], age: number): number {
   if (coverage === 'none') return 0
   return (coverage === 'family' ? t.limits.hsaFamily : t.limits.hsaSelf) + (age >= 55 ? t.limits.hsaCatchUp : 0)
 }

@@ -6,9 +6,12 @@ import type { PlanResult } from '../../../engine/plan'
 import { scopeShare } from '../../../engine/projection'
 import { usePlanStore } from '../../../store/planStore'
 import { usePlan, usePlanResult } from '../../../store/selectors'
+import { getTables } from '../../../engine/tax/tables'
 import { Card } from '../../components/Card'
 import { Badge } from '../../components/feedback'
 import { Button, CURRENCY_PREFIX, CurrencyPill, EditableNumber, EditableText, Field, MoneyField, Segmented, SelectMenu } from '../../components/inputs'
+import { HelpTip } from '../../components/overlays'
+import { benefitLimitsForYear, iraGuide } from '../../guidance/benefits'
 import { cn } from '../../cn'
 import { formatPct, useMoney } from '../../format'
 import { BUCKET_COLOR, BUCKET_ORDER } from '../../data'
@@ -163,11 +166,32 @@ function PersonSavingsCard({ id, r }: { id: PersonId; r: PlanResult }) {
     .map((a) => ({ value: a.id, label: `${a.name}` }))
   const allocTotal = person.savingsAllocation.reduce((sum, a) => sum + a.pct, 0)
   const setPerson = (fn: (p: Plan['people'][number]) => void) => update((d) => fn(d.people.find((p) => p.id === id)!))
+  const tables = getTables(plan.settings.planYear, plan.assumptions.inflationPct)
+  const limits = benefitLimitsForYear(tables, pr.age, pr.age >= 50)
+  const ira = iraGuide(limits, pr.rothIraAllowedDirect)
 
   return (
     <Card title={`${person.name}’s savings`} subtitle={`${money(s.totalAnnual)}/yr into accounts · ${formatPct(s.savingsRateOfGross * 100, 0)} of gross`}>
-      <div className="text-xs font-semibold tracking-wide text-muted uppercase">IRA</div>
-      <MoneyField label="Yearly IRA contribution" hint={pr.rothIraAllowedDirect ? 'Direct Roth allowed at this income' : `Above the Roth limit — contributed via backdoor`} value={person.ira.annualContribution} onChange={(v) => setPerson((p) => void (p.ira.annualContribution = v))} max={pr.iraLimit} step={500} />
+      <div className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-muted uppercase">
+        IRA
+        <HelpTip title={ira.title}>
+          {ira.paragraphs.map((p) => (
+            <p key={p.slice(0, 24)}>{p}</p>
+          ))}
+        </HelpTip>
+      </div>
+      <MoneyField
+        label="Yearly IRA contribution"
+        hint={
+          pr.rothIraAllowedDirect
+            ? `Direct Roth allowed · ${money(limits.ira)} ${limits.year} limit`
+            : `Backdoor Roth at this income · max ${money(pr.iraLimit)}`
+        }
+        value={person.ira.annualContribution}
+        onChange={(v) => setPerson((p) => void (p.ira.annualContribution = v))}
+        max={pr.iraLimit}
+        step={500}
+      />
       <Field label="IRA type">
         <Segmented
           size="sm"
