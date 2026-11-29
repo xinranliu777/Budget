@@ -1,29 +1,24 @@
 import { Plus, Sparkles, Trash2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
 import type { Account, AccountType, PersonId, Plan, Scope } from '../../../model/types'
 import { ACCOUNT_TYPE_LABEL, BUCKET_LABEL, BUCKET_OF } from '../../../engine/accounts'
 import {
   CURRENT_VIEW,
   balanceDeltaUsd,
   defaultComparePeriod,
-  ensurePeriodSnapshots,
-  listMonthPeriodViews,
-  listYearPeriodViews,
   periodBalances,
   periodLabel,
-  type AccountsPeriodView,
+  setPeriodBalance,
+  type FinancesPeriodView,
 } from '../../../engine/accountSnapshots'
 import { toUSD } from '../../../engine/money'
 import type { PlanResult } from '../../../engine/plan'
 import { scopeShare } from '../../../engine/projection'
-import { getTables } from '../../../engine/tax/tables'
 import { usePlanStore } from '../../../store/planStore'
 import { usePlan, usePlanResult } from '../../../store/selectors'
+import { useUiStore } from '../../../store/uiStore'
 import { Card } from '../../components/Card'
 import { Badge } from '../../components/feedback'
-import { Button, CURRENCY_PREFIX, CurrencyPill, EditableNumber, EditableText, Field, MoneyField, Segmented, SelectMenu } from '../../components/inputs'
-import { HelpTip } from '../../components/overlays'
-import { benefitLimitsForYear, iraGuide } from '../../guidance/benefits'
+import { Button, CURRENCY_PREFIX, CurrencyPill, EditableNumber, EditableText, SelectMenu } from '../../components/inputs'
 import { cn } from '../../cn'
 import { formatPct, useMoney } from '../../format'
 import { BUCKET_COLOR, BUCKET_ORDER } from '../../data'
@@ -32,55 +27,34 @@ const ACCOUNT_TYPES = Object.keys(ACCOUNT_TYPE_LABEL) as AccountType[]
 const CANADIAN: ReadonlySet<AccountType> = new Set(['rrsp', 'tfsa', 'fhsa'])
 const newId = () => Math.random().toString(36).slice(2, 9)
 
-function PeriodChips({ view, onChange }: { view: AccountsPeriodView; onChange: (v: AccountsPeriodView) => void }) {
-  const plan = usePlan()
-  const years = listYearPeriodViews(plan)
-  const months = listMonthPeriodViews(plan)
-  const chip = (key: AccountsPeriodView, label: string) => {
-    const active = view === key
-    return (
-      <button
-        key={key}
-        type="button"
-        onClick={() => onChange(key)}
-        className={cn(
-          'rounded-lg px-2.5 py-1 text-xs font-medium transition-colors',
-          active ? 'bg-accent/15 text-accent' : 'text-muted hover:bg-surface-2 hover:text-ink',
-        )}
-      >
-        {label}
-      </button>
-    )
-  }
-  return (
-    <div className="flex flex-wrap items-center gap-1">
-      {years.map((k) => chip(k, periodLabel(k)))}
-      {months.map((k) => chip(k, periodLabel(k)))}
-      {chip(CURRENT_VIEW, 'Current')}
-    </div>
-  )
-}
-
 function AccountRow({
   account,
   balance,
   delta,
-  readOnly,
+  view,
   auto,
 }: {
   account: Account
   balance: number
   delta: number | null
-  readOnly: boolean
+  view: FinancesPeriodView
   auto?: boolean
 }) {
   const plan = usePlan()
   const update = usePlanStore((s) => s.update)
   const { money } = useMoney()
+  const isCurrent = view === CURRENT_VIEW
   const edit = (fn: (a: Account) => void) =>
     update((d) => {
       const a = d.accounts.find((x) => x.id === account.id)
       if (a) fn(a)
+    })
+  const editBalance = (v: number) =>
+    update((d) => {
+      if (isCurrent) {
+        const a = d.accounts.find((x) => x.id === account.id)
+        if (a) a.balance = v
+      } else setPeriodBalance(d, view, account.id, v)
     })
 
   if (auto) {
@@ -132,17 +106,19 @@ function AccountRow({
         <EditableNumber value={account.expectedReturnPct ?? null} placeholder="default" onChange={(v) => edit((a) => void (a.expectedReturnPct = v))} suffix="%" decimals={1} min={-10} max={30} size="sm" />
       </div>
       <div className="flex items-center gap-1">
-        {readOnly ? (
-          <span className="num px-2 py-1 text-sm font-medium">
-            {CURRENCY_PREFIX[account.currency]}
-            {Math.round(balance).toLocaleString('en-US')}
-          </span>
-        ) : (
-          <EditableNumber value={balance} onChange={(v) => edit((a) => void (a.balance = v))} prefix={CURRENCY_PREFIX[account.currency]} min={0} step={1000} className="font-medium" ariaLabel={`${account.name} balance`} />
-        )}
-        <CurrencyPill value={account.currency} onChange={readOnly ? undefined : (c) => edit((a) => void (a.currency = c))} />
+        <EditableNumber
+          key={`${account.id}-${view}-${balance}`}
+          value={balance}
+          onChange={editBalance}
+          prefix={CURRENCY_PREFIX[account.currency]}
+          min={0}
+          step={1000}
+          className="font-medium"
+          ariaLabel={`${account.name} balance at ${periodLabel(view)}`}
+        />
+        <CurrencyPill value={account.currency} onChange={(c) => edit((a) => void (a.currency = c))} />
       </div>
-      {!readOnly && (
+      {isCurrent && (
         <button
           type="button"
           aria-label={`Delete ${account.name}`}
@@ -157,7 +133,7 @@ function AccountRow({
           <Trash2 size={14} />
         </button>
       )}
-      {CANADIAN.has(account.type) && !readOnly && (
+      {CANADIAN.has(account.type) && isCurrent && (
         <div className="col-span-5 -mt-1 flex items-center justify-between px-2 pb-1 text-xs text-faint">
           <span>Yearly contribution (paid from savings first)</span>
           <EditableNumber value={account.annualContribution ?? 0} onChange={(v) => edit((a) => void (a.annualContribution = v))} prefix={CURRENCY_PREFIX[account.currency]} min={0} size="sm" />
@@ -171,16 +147,9 @@ function AccountsCard({ scope, r }: { scope: Scope; r: PlanResult }) {
   const plan = usePlan()
   const update = usePlanStore((s) => s.update)
   const { money } = useMoney()
-  const [view, setView] = useState<AccountsPeriodView>(CURRENT_VIEW)
+  const view = useUiStore((s) => s.financesPeriod)
   const compareFrom = defaultComparePeriod(plan)
-  const readOnly = view !== CURRENT_VIEW
   const balances = periodBalances(plan, view)
-
-  useEffect(() => {
-    update((d) => {
-      ensurePeriodSnapshots(d)
-    })
-  }, [update])
 
   const visible = (a: Account) => scope === 'household' || a.ownerId === scope || a.ownerId === 'joint'
   const accounts = plan.accounts.filter(visible)
@@ -192,9 +161,9 @@ function AccountsCard({ scope, r }: { scope: Scope; r: PlanResult }) {
     <Card
       title="Accounts"
       subtitle={
-        readOnly
-          ? `Balances as of ${periodLabel(view)} · edit on Current`
-          : 'Current balances · change since year start is actual, not projected flows'
+        view === CURRENT_VIEW
+          ? 'Current balances · “Since” is change vs the plan-year open snapshot'
+          : `Balances for ${periodLabel(view)} · edits save to this snapshot only`
       }
       action={
         <Button size="sm" variant="outline" onClick={() => update((d) => void d.accounts.push({ id: `acct-${newId()}`, name: 'New account', type: 'brokerage', ownerId: owner, balance: 0, currency: 'USD' }))}>
@@ -202,9 +171,6 @@ function AccountsCard({ scope, r }: { scope: Scope; r: PlanResult }) {
         </Button>
       }
     >
-      <div className="mb-4">
-        <PeriodChips view={view} onChange={setView} />
-      </div>
       <div className="space-y-5">
         {BUCKET_ORDER.map((bucket) => {
           const list = accounts.filter((a) => BUCKET_OF[a.type] === bucket)
@@ -227,11 +193,11 @@ function AccountsCard({ scope, r }: { scope: Scope; r: PlanResult }) {
                     account={a}
                     balance={balances[a.id] ?? 0}
                     delta={view === CURRENT_VIEW ? balanceDeltaUsd(plan, a.id, compareFrom) : null}
-                    readOnly={readOnly}
+                    view={view}
                   />
                 ))}
                 {autoList.map((a) => (
-                  <AccountRow key={a.id} account={a} balance={0} delta={null} readOnly auto />
+                  <AccountRow key={a.id} account={a} balance={0} delta={null} view={view} auto />
                 ))}
               </div>
             </div>
@@ -254,45 +220,9 @@ function PersonSavingsCard({ id, r }: { id: PersonId; r: PlanResult }) {
     .map((a) => ({ value: a.id, label: `${a.name}` }))
   const allocTotal = person.savingsAllocation.reduce((sum, a) => sum + a.pct, 0)
   const setPerson = (fn: (p: Plan['people'][number]) => void) => update((d) => fn(d.people.find((p) => p.id === id)!))
-  const tables = getTables(plan.settings.planYear, plan.assumptions.inflationPct)
-  const limits = benefitLimitsForYear(tables, pr.age, pr.age >= 50)
-  const ira = iraGuide(limits, pr.rothIraAllowedDirect)
-
   return (
     <Card title={`${person.name}’s savings`} subtitle={`${money(s.totalAnnual)}/yr into accounts · ${formatPct(s.savingsRateOfGross * 100, 0)} of gross`}>
-      <div className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-muted uppercase">
-        IRA
-        <HelpTip title={ira.title}>
-          {ira.paragraphs.map((p) => (
-            <p key={p.slice(0, 24)}>{p}</p>
-          ))}
-        </HelpTip>
-      </div>
-      <MoneyField
-        label="Yearly IRA contribution"
-        hint={
-          pr.rothIraAllowedDirect
-            ? `Direct Roth allowed · ${money(limits.ira)} ${limits.year} limit`
-            : `Backdoor Roth at this income · max ${money(pr.iraLimit)}`
-        }
-        value={person.ira.annualContribution}
-        onChange={(v) => setPerson((p) => void (p.ira.annualContribution = v))}
-        max={pr.iraLimit}
-        step={500}
-      />
-      <Field label="IRA type">
-        <Segmented
-          size="sm"
-          value={person.ira.kind}
-          onChange={(v) => setPerson((p) => void (p.ira.kind = v))}
-          options={[
-            { value: 'roth', label: 'Roth' },
-            { value: 'traditional', label: 'Traditional' },
-          ]}
-        />
-      </Field>
-
-      <div className="mt-4 flex items-baseline justify-between">
+      <div className="flex items-baseline justify-between">
         <span className="text-xs font-semibold tracking-wide text-muted uppercase">Monthly savings go to</span>
         {Math.abs(allocTotal - 100) > 0.01 && person.savingsAllocation.length > 0 && <Badge tone="warning">{formatPct(allocTotal, 0)} — scaled to 100%</Badge>}
       </div>
@@ -313,7 +243,7 @@ function PersonSavingsCard({ id, r }: { id: PersonId; r: PlanResult }) {
           </Button>
         )}
       </div>
-      <p className="mt-2 text-[11px] leading-relaxed text-faint">The IRA and any Canadian contributions are funded first; the rest is split as above.</p>
+      <p className="mt-2 text-[11px] leading-relaxed text-faint">Set IRA under Pay & benefits. Canadian contributions and the IRA are funded first; the rest is split as above.</p>
     </Card>
   )
 }

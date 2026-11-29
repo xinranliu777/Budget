@@ -18,7 +18,7 @@ import { TopBar } from './ui/shell/TopBar'
 
 const PAGES: Record<PageId, () => ReactNode> = {
   home: HomePage,
-  months: MonthsPage,
+  budgeting: MonthsPage,
   setup: SetupPage,
 }
 

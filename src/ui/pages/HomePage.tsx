@@ -156,7 +156,7 @@ export function HomePage() {
         subtitle={hasUpdates ? 'Account balances: projection, the plan when you started tracking, and your updates' : 'Projected account balances'}
         action={
           <Button size="sm" variant="outline" onClick={() => {
-            setPage('months')
+            setPage('budgeting')
             setBalancesOpen(true)
           }}>
             Update balances <ArrowRight size={13} />
