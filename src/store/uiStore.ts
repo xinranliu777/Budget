@@ -31,8 +31,8 @@ export interface UiState extends Route {
 
 export function routeFromHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/')
-  let id = parts[0] as PageId
-  if (id === 'months') id = 'budgeting'
+  const rawPage = parts[0] === 'months' ? 'budgeting' : parts[0]
+  const id = rawPage as PageId
   const page = PAGES.includes(id) ? id : 'home'
   const sub = parts[1] as SetupSection | undefined
   return { page, section: page === 'setup' && sub && SECTIONS.includes(sub) ? sub : null }

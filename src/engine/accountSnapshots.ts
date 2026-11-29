@@ -87,7 +87,7 @@ function deriveYearOpenBalances(plan: Plan, year: number, map: Map<string, PlanS
   return accountBalancesRecord(plan)
 }
 
-function newSnapshot(plan: Plan, ref: PeriodRef, asOf: string, balances: Record<string, number>, source: PlanSnapshot['source']): PlanSnapshot {
+function newSnapshot(ref: PeriodRef, asOf: string, balances: Record<string, number>, source: PlanSnapshot['source']): PlanSnapshot {
   const now = new Date().toISOString()
   const key = periodRefKey(ref)
   return {
@@ -126,7 +126,7 @@ export function ensurePeriodSnapshots(plan: Plan, now: Date = new Date()): boole
     const ref: PeriodRef = { kind: 'year', year }
     const key = periodRefKey(ref)
     if (!map.has(key)) {
-      const snap = newSnapshot(plan, ref, `${year}-01-01`, deriveYearOpenBalances(plan, year, map), 'auto')
+      const snap = newSnapshot(ref, `${year}-01-01`, deriveYearOpenBalances(plan, year, map), 'auto')
       plan.actuals.planSnapshots.push(snap)
       map.set(key, snap)
       added = true
@@ -139,7 +139,7 @@ export function ensurePeriodSnapshots(plan: Plan, now: Date = new Date()): boole
     const ref: PeriodRef = { kind: 'month', year: y, month: m }
     const key = periodRefKey(ref)
     if (!map.has(key)) {
-      const snap = newSnapshot(plan, ref, s.date, balancesFromManualSnap(plan, s.balances), 'manual')
+      const snap = newSnapshot(ref, s.date, balancesFromManualSnap(plan, s.balances), 'manual')
       plan.actuals.planSnapshots.push(snap)
       map.set(key, snap)
       added = true
@@ -204,7 +204,7 @@ export function setPeriodBalance(plan: Plan, view: FinancesPeriodView, accountId
       ref.kind === 'year'
         ? `${ref.year}-01-01`
         : `${ref.year}-${String(ref.month).padStart(2, '0')}-01`
-    snap = newSnapshot(plan, ref, asOf, {}, 'manual')
+    snap = newSnapshot(ref, asOf, {}, 'manual')
     plan.actuals.planSnapshots.push(snap)
   }
   snap.accountBalances[accountId] = Math.max(0, balance)
