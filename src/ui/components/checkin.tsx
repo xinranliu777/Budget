@@ -57,7 +57,7 @@ export function CheckInInput({ month, field, showDiff, size = 'md', className }:
           min={0}
           step={50}
           size={size}
-          placeholder={`$${Math.round(planned).toLocaleString('en-US')}`}
+          placeholder="$0"
           ariaLabel={`${field} spending ${monthLabel(month)}`}
           className="-ml-2"
         />

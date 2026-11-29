@@ -1,7 +1,7 @@
 import { produce } from 'immer'
 import { History, Plus, RefreshCw, RotateCcw, Trash2, Wallet } from 'lucide-react'
 import { useState } from 'react'
-import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Bar, CartesianGrid, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { addMonths, createBaseline, hasCheckIn, monthActual } from '../../engine/actuals'
 import { matchedBalances, type RemoteBalance } from '../../engine/bankSync'
 import { projectPlan } from '../../engine/projection'
@@ -41,7 +41,7 @@ function MonthsTable({ rows, onAddEarlier }: { rows: string[]; onAddEarlier: () 
   const { money } = useMoney()
   const th = 'px-3 py-2 text-right text-[11px] font-medium tracking-wide text-faint uppercase'
   return (
-    <Card title="Spending by month" subtitle="Blank means it went as planned. Amounts in USD, savings excluded.">
+    <Card title="Spending by month" subtitle="Leave at 0 for planned spending. Amounts in USD, savings excluded.">
       <div className="-mx-2 overflow-x-auto">
         <table className="w-full min-w-[760px] text-sm">
           <thead>
@@ -89,28 +89,54 @@ function MonthsTable({ rows, onAddEarlier }: { rows: string[]; onAddEarlier: () 
   )
 }
 
+const SPENDING_CHART_KEYS = new Set(['spent', 'under', 'over'])
+
 function MonthsChart({ rows }: { rows: string[] }) {
   const plan = usePlan()
   const mp = useMonthPlan()
   const { money, compact } = useMoney()
-  let running = 0
   const data = [...rows].reverse().map((k) => {
     const c = plan.actuals.months[k]
     const a = monthActual(mp, c)
-    if (hasCheckIn(c)) running += a.difference.household
-    return { k, label: monthLabel(k), spend: a.spend.household, plan: mp.total, running }
+    const spend = a.spend.household
+    const planTotal = mp.total
+    const checked = hasCheckIn(c)
+    const under = checked && spend < planTotal - 0.5 ? planTotal - spend : 0
+    const over = checked && spend > planTotal + 0.5 ? spend - planTotal : 0
+    const spent = under > 0 ? spend : over > 0 ? planTotal : spend
+    return { k, label: monthLabel(k), spent, under, over, plan: planTotal, totalSpend: spend }
   })
   return (
-    <Card title="Spending vs plan" subtitle="Bars are total spending; the line is how far savings are ahead (+) or behind (−) plan">
+    <Card title="Spending vs plan" subtitle="Purple is what you spent; green fills the gap when under plan, red extends when over">
       <ResponsiveContainer width="100%" height={240}>
         <ComposedChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
           <CartesianGrid {...GRID_PROPS} />
           <XAxis dataKey="label" {...AXIS_PROPS} />
           <YAxis {...AXIS_PROPS} width={56} tickFormatter={(v: number) => compact(v)} />
-          <Tooltip cursor={{ fill: 'var(--surface)' }} content={(p) => <ChartTooltip {...p} hideZero={false} format={(v) => money(v)} />} />
-          <Bar dataKey="spend" name="Spent" fill="var(--chart-1)" radius={[6, 6, 0, 0]} maxBarSize={28} isAnimationActive={false} />
-          <Line dataKey="plan" name="Plan" stroke="var(--faint)" strokeDasharray="5 4" dot={false} isAnimationActive={false} />
-          <Line dataKey="running" name="Savings vs plan" stroke="var(--positive)" strokeWidth={2} dot={{ r: 2.5 }} isAnimationActive={false} />
+          <Tooltip
+            cursor={{ fill: 'var(--surface)' }}
+            content={(p) => (
+              <ChartTooltip
+                active={p.active}
+                label={p.label}
+                payload={p.payload?.filter((row) => SPENDING_CHART_KEYS.has(String(row.dataKey)))}
+                hideZero
+                format={(v) => money(v)}
+                footer={(payload) => {
+                  const row = payload[0]?.payload as (typeof data)[number] | undefined
+                  if (!row) return null
+                  return (
+                    <span className="text-faint">
+                      Total spent {money(row.totalSpend)} · plan {money(row.plan)}
+                    </span>
+                  )
+                }}
+              />
+            )}
+          />
+          <Bar dataKey="spent" name="Spent" stackId="budget" fill="var(--chart-1)" maxBarSize={32} isAnimationActive={false} />
+          <Bar dataKey="under" name="Under plan" stackId="budget" fill="var(--positive)" radius={[6, 6, 0, 0]} maxBarSize={32} isAnimationActive={false} />
+          <Bar dataKey="over" name="Over plan" stackId="budget" fill="var(--negative)" radius={[6, 6, 0, 0]} maxBarSize={32} isAnimationActive={false} />
         </ComposedChart>
       </ResponsiveContainer>
     </Card>
