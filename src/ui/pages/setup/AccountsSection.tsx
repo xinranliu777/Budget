@@ -213,7 +213,6 @@ function PersonSavingsCard({ id, r }: { id: PersonId; r: PlanResult }) {
   const update = usePlanStore((s) => s.update)
   const { money } = useMoney()
   const person = plan.people.find((p) => p.id === id)!
-  const pr = r.people[id]
   const s = r.savings[id]
   const allocOptions = [...plan.accounts, ...r.autoAccounts]
     .filter((a) => (a.ownerId === id || a.ownerId === 'joint') && (a.type === 'brokerage' || a.type === 'cash'))

@@ -1,4 +1,4 @@
-import { listFinancesPeriodChips, periodLabel, type FinancesPeriodView } from '../../../engine/accountSnapshots'
+import { listFinancesPeriodChips, periodLabel } from '../../../engine/accountSnapshots'
 import { usePlan } from '../../../store/selectors'
 import { useUiStore } from '../../../store/uiStore'
 import { cn } from '../../cn'

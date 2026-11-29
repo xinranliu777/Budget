@@ -52,14 +52,21 @@ export function migratePlan(raw: unknown): Plan {
     typeof (plan.actuals as { bankSyncToken?: unknown }).bankSyncToken === 'string'
       ? ((plan.actuals as { bankSyncToken: string }).bankSyncToken.trim() || undefined)
       : undefined
-  const rawActuals = isRecord(plan.actuals) ? plan.actuals : {}
-  const planSnapshots = Array.isArray(rawActuals.planSnapshots)
-    ? (rawActuals.planSnapshots as unknown[]).filter((s) => isRecord(s) && isRecord((s as PlanSnapshot).period) && isRecord((s as PlanSnapshot).accountBalances))
-    : []
+  const rawSnapshots = isRecord(plan.actuals) && Array.isArray(plan.actuals.planSnapshots) ? plan.actuals.planSnapshots : []
+  const planSnapshots = rawSnapshots.filter(
+    (s): s is PlanSnapshot =>
+      isRecord(s) &&
+      typeof s.id === 'string' &&
+      isRecord(s.period) &&
+      typeof s.asOf === 'string' &&
+      (s.source === 'auto' || s.source === 'manual') &&
+      typeof s.updatedAt === 'string' &&
+      isRecord(s.accountBalances),
+  )
   plan.actuals = {
     months,
     snapshots: plan.actuals.snapshots.filter((s) => isRecord(s) && typeof s.date === 'string' && isRecord(s.balances)),
-    planSnapshots: planSnapshots as Plan['actuals']['planSnapshots'],
+    planSnapshots,
     baseline: isRecord(plan.actuals.baseline) && isRecord(plan.actuals.baseline.invested) ? plan.actuals.baseline : null,
     bankLinks,
     bankSyncToken,
