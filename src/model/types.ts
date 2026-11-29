@@ -35,6 +35,25 @@ export interface BalanceSnapshot {
   balances: Record<string, number>
 }
 
+export type PeriodKind = 'year' | 'month'
+
+export interface PeriodRef {
+  kind: PeriodKind
+  year: number
+  /** 1–12 when kind is `month`. */
+  month?: number
+}
+
+/** Frozen balances for a period chip (`y:2026`, `m:2026-11`). Current balances live on `plan.accounts`. */
+export interface PeriodAccountSnapshot {
+  /** `y:YYYY` or `m:YYYY-MM` */
+  key: string
+  asOf: string
+  balances: Record<string, number>
+  /** True when created by rollover / first seed rather than a manual capture. */
+  auto?: boolean
+}
+
 export interface Baseline {
   createdAt: string
   startMonth: MonthKey
@@ -50,6 +69,7 @@ export interface BankLink {
 export interface Actuals {
   months: Record<MonthKey, MonthCheckIn>
   snapshots: BalanceSnapshot[]
+  periodSnapshots: PeriodAccountSnapshot[]
   baseline: Baseline | null
   /** SimpleFIN account id → link. Missing id means it has never been chosen. */
   bankLinks: Record<string, BankLink>

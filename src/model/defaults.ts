@@ -151,6 +151,6 @@ export function createDefaultPlan(): Plan {
       'goal',
       'accounts.balances',
     ],
-    actuals: { months: {}, snapshots: [], baseline: null, bankLinks: {} },
+    actuals: { months: {}, snapshots: [], periodSnapshots: [], baseline: null, bankLinks: {} },
   }
 }

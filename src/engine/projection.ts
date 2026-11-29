@@ -1,4 +1,5 @@
 import type { Account, PersonId, Plan, Scope } from '../model/types'
+import { remainingYearFlowScale } from './accountSnapshots'
 import { autoAccountFromId, TAXABLE_GROWTH } from './accounts'
 import { toUSD } from './money'
 import { amortizeMonths } from './mortgage'
@@ -223,15 +224,16 @@ export function projectPlan(plan: Plan, opts: ProjectionOptions = {}): Projectio
       monthlyRate[id] = (1 + annual) ** (1 / 12) - 1
     }
 
+    const flowScale = y === 0 ? remainingYearFlowScale(plan) : 1
     const contributions = zero()
     for (const [id, amt] of Object.entries(flows)) {
       const owner = accById.get(id)?.ownerId ?? 'joint'
-      for (const s of SCOPES) contributions[s] += amt * scopeShare(owner, s)
+      for (const s of SCOPES) contributions[s] += amt * flowScale * scopeShare(owner, s)
     }
     const prevInvestable = out[out.length - 1].investable
 
     for (let m = 0; m < 12; m++) {
-      for (const id of Object.keys(balances)) balances[id] = balances[id] * (1 + monthlyRate[id]) + (flows[id] ?? 0) / 12
+      for (const id of Object.keys(balances)) balances[id] = balances[id] * (1 + monthlyRate[id]) + ((flows[id] ?? 0) * flowScale) / 12
       for (const p of plan.properties) {
         propertyValues[p.id] *= (1 + p.appreciationPct / 100) ** (1 / 12)
         rentalBalances[p.id] = amortizeMonths(rentalBalances[p.id], p.mortgage.annualRatePct, p.mortgage.compounding, p.mortgage.monthlyPayment, 1).endBalance

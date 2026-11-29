@@ -2,6 +2,7 @@ import { produce } from 'immer'
 import { History, Plus, RefreshCw, RotateCcw, Trash2, Wallet } from 'lucide-react'
 import { useState } from 'react'
 import { Bar, CartesianGrid, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { ensurePeriodSnapshots } from '../../engine/accountSnapshots'
 import { addMonths, createBaseline, hasCheckIn, monthActual } from '../../engine/actuals'
 import { matchedBalances, type RemoteBalance } from '../../engine/bankSync'
 import { projectPlan } from '../../engine/projection'
@@ -152,6 +153,7 @@ function saveBalances(plan: Plan, date: string, balances: Record<string, number>
     for (const a of d.accounts) if (typeof balances[a.id] === 'number') a.balance = balances[a.id]
     d.actuals.snapshots.push({ id: `snap-${newId()}`, date, balances })
     d.actuals.baseline = baseline
+    ensurePeriodSnapshots(d)
   })
 }
 
