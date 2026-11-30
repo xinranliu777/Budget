@@ -263,8 +263,17 @@ function BenefitsCard({ person, result }: { person: Person; result: PersonResult
       <div className="border-t border-line pt-3">
         <MoneyField
           label={
-            <span className="inline-flex items-center gap-1.5">
+            <span className="inline-flex flex-wrap items-center gap-2">
               Yearly IRA contribution
+              <Segmented
+                size="sm"
+                value={person.ira.kind}
+                onChange={(v) => set((p) => void (p.ira.kind = v))}
+                options={[
+                  { value: 'roth', label: 'Roth' },
+                  { value: 'traditional', label: 'Trad' },
+                ]}
+              />
               <HelpTip title={iraGuide(limits, result.rothIraAllowedDirect).title}>
                 {iraGuide(limits, result.rothIraAllowedDirect).paragraphs.map((p) => (
                   <p key={p.slice(0, 24)}>{p}</p>
@@ -282,17 +291,6 @@ function BenefitsCard({ person, result }: { person: Person; result: PersonResult
           max={result.iraLimit}
           step={500}
         />
-        <Field label="IRA type">
-          <Segmented
-            size="sm"
-            value={person.ira.kind}
-            onChange={(v) => set((p) => void (p.ira.kind = v))}
-            options={[
-              { value: 'roth', label: 'Roth' },
-              { value: 'traditional', label: 'Traditional' },
-            ]}
-          />
-        </Field>
       </div>
       <HiddenBenefitsTray ids={hiddenIds} onRestore={restore} />
       {result.caps.length > 0 && (
