@@ -31,10 +31,7 @@ export function migratePlan(raw: unknown): Plan {
 
   const plan = fillMissing(raw, defaults)
   const rawPeople = raw.people as unknown[]
-  plan.people = [
-    fillMissing(rawPeople[0], defaults.people[0]),
-    fillMissing(rawPeople[1], defaults.people[1]),
-  ]
+  plan.people = [fillMissing(rawPeople[0], defaults.people[0]), fillMissing(rawPeople[1], defaults.people[1])]
   plan.properties = plan.properties.map((p, i) => fillMissing(p, defaults.properties[Math.min(i, 0)]))
   plan.debts = plan.debts.map((d) => ({ ...d, balance: typeof d.balance === 'number' ? d.balance : null }))
   const months: Plan['actuals']['months'] = {}

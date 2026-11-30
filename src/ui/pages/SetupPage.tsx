@@ -70,7 +70,7 @@ function SetupTabBar({ tab, onChange }: { tab: SetupTab; onChange: (t: SetupTab)
   )
   return (
     <div className="glass flex flex-wrap gap-1 rounded-2xl p-1.5">
-      {chip('goals', 'Setup')}
+      {chip('goals', 'Goals')}
       {chip('finances', 'Finances')}
     </div>
   )

@@ -213,36 +213,57 @@ function PersonSavingsCard({ id, r }: { id: PersonId; r: PlanResult }) {
   const update = usePlanStore((s) => s.update)
   const { money } = useMoney()
   const person = plan.people.find((p) => p.id === id)!
+  const b = r.budgets[id]
   const s = r.savings[id]
   const allocOptions = [...plan.accounts, ...r.autoAccounts]
     .filter((a) => (a.ownerId === id || a.ownerId === 'joint') && (a.type === 'brokerage' || a.type === 'cash'))
-    .map((a) => ({ value: a.id, label: `${a.name}` }))
+    .map((a) => ({ value: a.id, label: a.name }))
   const allocTotal = person.savingsAllocation.reduce((sum, a) => sum + a.pct, 0)
+  const poolAnnual = s.postIraPoolAnnual
   const setPerson = (fn: (p: Plan['people'][number]) => void) => update((d) => fn(d.people.find((p) => p.id === id)!))
+
   return (
-    <Card title={`${person.name}’s savings`} subtitle={`${money(s.totalAnnual)}/yr into accounts · ${formatPct(s.savingsRateOfGross * 100, 0)} of gross`}>
-      <div className="flex items-baseline justify-between">
-        <span className="text-xs font-semibold tracking-wide text-muted uppercase">Monthly savings go to</span>
+    <Card
+      title={`${person.name}’s savings`}
+      subtitle={`${formatPct(b.savingsRatePct, 0)} of take-home · ${money(b.savings)}/mo saved · ${formatPct(s.savingsRateOfGross * 100, 0)} of gross to accounts`}
+    >
+      <p className="text-[11px] leading-relaxed text-faint">
+        Set the savings rate in Budget. Only that slice is invested in the forecast; the rest of take-home is treated as spending (no growth). HYSA can be in the split below when you want savings routed there.
+      </p>
+
+      <div className="mt-4 flex items-baseline justify-between">
+        <span className="text-xs font-semibold tracking-wide text-muted uppercase">Savings go to</span>
         {Math.abs(allocTotal - 100) > 0.01 && person.savingsAllocation.length > 0 && <Badge tone="warning">{formatPct(allocTotal, 0)} — scaled to 100%</Badge>}
       </div>
       <div className="mt-1.5 space-y-1">
-        {person.savingsAllocation.map((a, i) => (
-          <div key={`${a.accountId}-${i}`} className="group flex items-center gap-2">
-            <SelectMenu value={a.accountId} onChange={(v) => setPerson((p) => void (p.savingsAllocation[i].accountId = v))} options={allocOptions.some((o) => o.value === a.accountId) ? allocOptions : [...allocOptions, { value: a.accountId, label: a.accountId }]} className="min-w-0 flex-1 justify-between" ariaLabel="Allocation account" />
-            <EditableNumber value={a.pct} onChange={(v) => setPerson((p) => void (p.savingsAllocation[i].pct = v))} suffix="%" min={0} max={100} />
-            <button type="button" aria-label="Remove allocation" onClick={() => setPerson((p) => void p.savingsAllocation.splice(i, 1))} className="rounded-lg p-1 text-faint opacity-0 group-hover:opacity-100 hover:text-negative">
-              <Trash2 size={13} />
-            </button>
-          </div>
-        ))}
-        {person.savingsAllocation.length === 0 && <p className="text-xs text-faint">Everything goes to {person.name}’s brokerage.</p>}
+        {person.savingsAllocation.map((a, i) => {
+          const share = allocTotal > 0 ? a.pct / allocTotal : 0
+          const monthly = (poolAnnual * share) / 12
+          return (
+            <div key={`${a.accountId}-${i}`} className="group flex items-center gap-2">
+              <SelectMenu
+                value={a.accountId}
+                onChange={(v) => setPerson((p) => void (p.savingsAllocation[i].accountId = v))}
+                options={allocOptions.some((o) => o.value === a.accountId) ? allocOptions : [...allocOptions, { value: a.accountId, label: a.accountId }]}
+                className="min-w-0 flex-1 justify-between"
+                ariaLabel="Savings destination"
+              />
+              <EditableNumber value={a.pct} onChange={(v) => setPerson((p) => void (p.savingsAllocation[i].pct = v))} suffix="%" min={0} max={100} />
+              <span className="num w-[5.5rem] shrink-0 text-right text-xs text-muted">{money(monthly)}/mo</span>
+              <button type="button" aria-label="Remove allocation" onClick={() => setPerson((p) => void p.savingsAllocation.splice(i, 1))} className="rounded-lg p-1 text-faint opacity-0 group-hover:opacity-100 hover:text-negative">
+                <Trash2 size={13} />
+              </button>
+            </div>
+          )
+        })}
+        {person.savingsAllocation.length === 0 && <p className="text-xs text-faint">Everything goes to {person.name}’s brokerage after IRA.</p>}
         {allocOptions.length > 0 && (
           <Button size="sm" onClick={() => setPerson((p) => void p.savingsAllocation.push({ accountId: allocOptions[0].value, pct: Math.max(0, 100 - allocTotal) }))}>
             <Plus size={14} /> Add destination
           </Button>
         )}
       </div>
-      <p className="mt-2 text-[11px] leading-relaxed text-faint">Set IRA under Pay & benefits. Canadian contributions and the IRA are funded first; the rest is split as above.</p>
+      <p className="mt-2 text-[11px] leading-relaxed text-faint">IRA (Pay & benefits) and Canadian account caps are funded before this split. Returns follow each account’s settings.</p>
     </Card>
   )
 }
