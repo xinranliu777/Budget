@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Select } from 'radix-ui'
 import type { Currency, Debt, Expense, PersonId, Plan } from '../../../model/types'
 import { CATEGORIES } from '../../../model/categories'
-import { travelAnnual, splitWeights } from '../../../engine/budget'
+import { travelAnnual, splitWeights, type BudgetResult } from '../../../engine/budget'
 import { useUiStore } from '../../../store/uiStore'
 import { usePlanStore } from '../../../store/planStore'
 import { usePlan, usePlanResult } from '../../../store/selectors'
@@ -311,6 +311,58 @@ function TravelCard() {
   )
 }
 
+function BudgetSummaryRows({ b }: { b: BudgetResult }) {
+  const { money } = useMoney()
+  return (
+    <>
+      <StatRow label="Take-home" value={money(b.takeHome)} />
+      <StatRow label={`Savings (${formatPct(b.savingsRatePct, 0)})`} value={money(-b.savings)} tone="muted" />
+      <StatRow label="Fixed bills" value={money(-b.fixed)} tone="muted" />
+      <StatRow label="Yearly costs ÷ 12" value={money(-b.yearlyMonthly)} tone="muted" />
+      {b.sharedShare > 0.5 && (
+        <StatRow label="Your share of shared & travel" value={money(-b.sharedShare)} tone="muted" />
+      )}
+      <StatRow label="Free to spend" value={money(b.discretionary)} tone={b.discretionary < 0 ? 'negative' : 'positive'} strong />
+    </>
+  )
+}
+
+function MonthlySummaryCard() {
+  const plan = usePlan()
+  const r = usePlanResult()
+  const [combined, setCombined] = useState(false)
+  return (
+    <Card
+      title="Monthly summary"
+      subtitle={combined ? 'Household totals' : 'Each person’s take-home and costs'}
+      action={
+        <Segmented
+          size="sm"
+          value={combined ? 'together' : 'separate'}
+          onChange={(v) => setCombined(v === 'together')}
+          options={[
+            { value: 'separate', label: 'By person' },
+            { value: 'together', label: 'Together' },
+          ]}
+        />
+      }
+    >
+      {combined ? (
+        <BudgetSummaryRows b={r.budgets.household} />
+      ) : (
+        <div className="space-y-4">
+          {plan.people.map((p, i) => (
+            <div key={p.id} className={cn(i > 0 && 'border-t border-line pt-4')}>
+              <p className="mb-1 text-sm font-medium text-ink">{p.name}</p>
+              <BudgetSummaryRows b={r.budgets[p.id]} />
+            </div>
+          ))}
+        </div>
+      )}
+    </Card>
+  )
+}
+
 function SavingsSummaryFromAccounts() {
   const plan = usePlan()
   const r = usePlanResult()
@@ -338,9 +390,6 @@ function SavingsSummaryFromAccounts() {
 
 export function BudgetSection() {
   const plan = usePlan()
-  const r = usePlanResult()
-  const { money } = useMoney()
-  const b = r.budgets.household
   return (
     <div className="grid grid-cols-12 gap-5">
       <div className="col-span-12 space-y-5 xl:col-span-7">
@@ -354,13 +403,7 @@ export function BudgetSection() {
         <SavingsSummaryFromAccounts />
         <SplitCard />
         <TravelCard />
-        <Card title="Monthly summary">
-          <StatRow label="Take-home" value={money(b.takeHome)} />
-          <StatRow label={`Savings (${formatPct(b.savingsRatePct, 0)})`} value={money(-b.savings)} tone="muted" />
-          <StatRow label="Fixed bills" value={money(-b.fixed)} tone="muted" />
-          <StatRow label="Yearly costs ÷ 12" value={money(-b.yearlyMonthly)} tone="muted" />
-          <StatRow label="Free to spend" value={money(b.discretionary)} tone={b.discretionary < 0 ? 'negative' : 'positive'} strong />
-        </Card>
+        <MonthlySummaryCard />
       </div>
     </div>
   )
