@@ -1,5 +1,6 @@
-import { Plus, Sparkles, Trash2 } from 'lucide-react'
-import type { Account, AccountType, PersonId, Plan, Scope } from '../../../model/types'
+import { Check, Plus, Sparkles, Trash2, X } from 'lucide-react'
+import { useState } from 'react'
+import type { Account, AccountType, Currency, PersonId, Plan, Scope } from '../../../model/types'
 import { ACCOUNT_TYPE_LABEL, BUCKET_LABEL, BUCKET_OF } from '../../../engine/accounts'
 import {
   CURRENT_VIEW,
@@ -18,7 +19,7 @@ import { usePlan, usePlanResult } from '../../../store/selectors'
 import { useUiStore } from '../../../store/uiStore'
 import { Card } from '../../components/Card'
 import { Badge } from '../../components/feedback'
-import { Button, CURRENCY_PREFIX, CurrencyPill, EditableNumber, EditableText, SelectMenu } from '../../components/inputs'
+import { Button, CURRENCY_PREFIX, CurrencyPill, EditableNumber, EditableText, SelectMenu, SliderField } from '../../components/inputs'
 import { cn } from '../../cn'
 import { formatPct, useMoney } from '../../format'
 import { BUCKET_COLOR, BUCKET_ORDER } from '../../data'
@@ -26,6 +27,83 @@ import { BUCKET_COLOR, BUCKET_ORDER } from '../../data'
 const ACCOUNT_TYPES = Object.keys(ACCOUNT_TYPE_LABEL) as AccountType[]
 const CANADIAN: ReadonlySet<AccountType> = new Set(['rrsp', 'tfsa', 'fhsa'])
 const newId = () => Math.random().toString(36).slice(2, 9)
+
+type DraftAccount = {
+  name: string
+  type: AccountType | ''
+  ownerId: Account['ownerId']
+  currency: Currency
+  balance: number
+}
+
+function draftReady(d: DraftAccount) {
+  return d.name.trim().length > 0 && d.type !== ''
+}
+
+function DraftAccountRow({
+  draft,
+  onChange,
+  onCancel,
+  onCommit,
+}: {
+  draft: DraftAccount
+  onChange: (d: DraftAccount) => void
+  onCancel: () => void
+  onCommit: () => void
+}) {
+  const plan = usePlan()
+  const typeOptions: { value: AccountType | ''; label: string }[] = [
+    { value: '', label: 'Choose type…' },
+    ...ACCOUNT_TYPES.map((t) => ({ value: t, label: ACCOUNT_TYPE_LABEL[t] })),
+  ]
+  return (
+    <div className="mb-4 rounded-xl border border-dashed border-accent/40 bg-accent/5 px-3 py-3">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="text-xs font-medium text-accent">New account</span>
+        <div className="flex items-center gap-1">
+          <Button size="sm" variant="outline" disabled={!draftReady(draft)} onClick={onCommit} aria-label="Save new account">
+            <Check size={14} />
+          </Button>
+          <button type="button" aria-label="Discard new account" onClick={onCancel} className="rounded-lg p-1.5 text-faint hover:bg-surface-2 hover:text-negative">
+            <X size={14} />
+          </button>
+        </div>
+      </div>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
+        <div className="min-w-0">
+          <EditableText value={draft.name} onChange={(v) => onChange({ ...draft, name: v })} placeholder="Account name" className="w-full font-medium" />
+          <div className="flex flex-wrap items-center gap-1 px-2">
+            <SelectMenu<AccountType | ''>
+              value={draft.type}
+              onChange={(v) => onChange({ ...draft, type: v })}
+              options={typeOptions}
+              className="-ml-2 px-1.5 py-0.5 text-[11px] text-faint"
+              ariaLabel="Account type"
+            />
+            <SelectMenu<Account['ownerId']>
+              value={draft.ownerId}
+              onChange={(v) => onChange({ ...draft, ownerId: v })}
+              options={[...plan.people.map((p) => ({ value: p.id as Account['ownerId'], label: p.name })), { value: 'joint', label: 'Joint' }]}
+              className="px-1.5 py-0.5 text-[11px] text-faint"
+              ariaLabel="Owner"
+            />
+          </div>
+        </div>
+        <EditableNumber
+          value={draft.balance}
+          onChange={(v) => onChange({ ...draft, balance: v })}
+          prefix={CURRENCY_PREFIX[draft.currency]}
+          min={0}
+          step={1000}
+          className="font-medium"
+          ariaLabel="Opening balance"
+        />
+        <CurrencyPill value={draft.currency} onChange={(c) => onChange({ ...draft, currency: c })} />
+      </div>
+      <p className="mt-2 text-[11px] text-faint">Pick a name and type, then save. Cancel discards this row.</p>
+    </div>
+  )
+}
 
 function AccountRow({
   account,
@@ -150,12 +228,32 @@ function AccountsCard({ scope, r }: { scope: Scope; r: PlanResult }) {
   const view = useUiStore((s) => s.financesPeriod)
   const compareFrom = defaultComparePeriod(plan)
   const balances = periodBalances(plan, view)
+  const owner: PersonId | 'joint' = scope === 'household' ? 'joint' : scope
+  const [draft, setDraft] = useState<DraftAccount | null>(null)
+
+  const startDraft = () => {
+    setDraft({ name: '', type: '', ownerId: owner, balance: 0, currency: 'USD' })
+  }
+
+  const commitDraft = () => {
+    if (!draft || !draftReady(draft)) return
+    update((d) => {
+      d.accounts.push({
+        id: `acct-${newId()}`,
+        name: draft.name.trim(),
+        type: draft.type as AccountType,
+        ownerId: draft.ownerId,
+        balance: draft.balance,
+        currency: draft.currency,
+      })
+    })
+    setDraft(null)
+  }
 
   const visible = (a: Account) => scope === 'household' || a.ownerId === scope || a.ownerId === 'joint'
   const accounts = plan.accounts.filter(visible)
   const autos = r.autoAccounts.filter(visible)
   const fx = plan.settings.fxCadPerUsd
-  const owner: PersonId | 'joint' = scope === 'household' ? 'joint' : scope
 
   return (
     <Card
@@ -166,11 +264,19 @@ function AccountsCard({ scope, r }: { scope: Scope; r: PlanResult }) {
           : `Balances for ${periodLabel(view)} · edits save to this snapshot only`
       }
       action={
-        <Button size="sm" variant="outline" onClick={() => update((d) => void d.accounts.push({ id: `acct-${newId()}`, name: 'New account', type: 'brokerage', ownerId: owner, balance: 0, currency: 'USD' }))}>
+        <Button size="sm" variant="outline" disabled={draft !== null} onClick={startDraft}>
           <Plus size={14} /> Add account
         </Button>
       }
     >
+      {draft && (
+        <DraftAccountRow
+          draft={draft}
+          onChange={setDraft}
+          onCancel={() => setDraft(null)}
+          onCommit={commitDraft}
+        />
+      )}
       <div className="space-y-5">
         {BUCKET_ORDER.map((bucket) => {
           const list = accounts.filter((a) => BUCKET_OF[a.type] === bucket)
@@ -225,10 +331,19 @@ function PersonSavingsCard({ id, r }: { id: PersonId; r: PlanResult }) {
   return (
     <Card
       title={`${person.name}’s savings`}
-      subtitle={`${formatPct(b.savingsRatePct, 0)} of take-home · ${money(b.savings)}/mo saved · ${formatPct(s.savingsRateOfGross * 100, 0)} of gross to accounts`}
+      subtitle={`${formatPct(s.savingsRateOfGross * 100, 0)} of gross to accounts · ${money(Math.max(0, b.takeHome - b.savings))}/mo spend-side (not in forecast)`}
     >
+      <SliderField
+        label="Savings rate"
+        hint={`${money(b.savings)}/mo saved from take-home · break-even ${formatPct(Math.max(0, b.breakEvenSavingsRatePct), 0)}`}
+        value={person.savingsRatePct}
+        onChange={(v) => setPerson((p) => void (p.savingsRatePct = v))}
+        min={0}
+        max={90}
+        suffix="%"
+      />
       <p className="text-[11px] leading-relaxed text-faint">
-        Set the savings rate in Budget. Only that slice is invested in the forecast; the rest of take-home is treated as spending (no growth). HYSA can be in the split below when you want savings routed there.
+        Only the saved slice below hits your accounts in the forecast (with returns). The rest of take-home is for spending and isn’t compounded.
       </p>
 
       <div className="mt-4 flex items-baseline justify-between">
