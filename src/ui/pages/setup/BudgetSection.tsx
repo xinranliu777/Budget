@@ -317,16 +317,15 @@ function SavingsSummaryFromAccounts() {
   const setPage = useUiStore((s) => s.setPage)
   const { money } = useMoney()
   return (
-    <Card title="Savings rate" subtitle="Set in Accounts · used for projections and free to spend">
+    <Card title="Savings rate" subtitle="Set in Accounts">
       {plan.people.map((p) => {
         const b = r.budgets[p.id]
         const spendMo = Math.max(0, b.takeHome - b.savings)
         return (
           <StatRow
             key={p.id}
-            label={`${p.name} · ${formatPct(b.savingsRatePct, 0)} saved`}
-            value={`${money(b.savings)}/mo to accounts · ${money(spendMo)}/mo spend-side`}
-            hint="Spend-side is not in the forecast"
+            label={`${p.name} · ${formatPct(b.savingsRatePct, 0)} of take-home`}
+            value={`${money(b.savings)}/mo saved · ${money(spendMo)}/mo spending`}
           />
         )
       })}
