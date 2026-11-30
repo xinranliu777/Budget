@@ -1,5 +1,6 @@
-import { Plus, Trash2 } from 'lucide-react'
+import { GripVertical, Plus, Trash2 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
+import { useState } from 'react'
 import { Select } from 'radix-ui'
 import type { Currency, Debt, Expense, PersonId, Plan, Scope } from '../../../model/types'
 import { CATEGORIES } from '../../../model/categories'
@@ -12,6 +13,7 @@ import { CategoryBadge, CategoryIcon } from '../../components/CategoryIcon'
 import { Badge } from '../../components/feedback'
 import { Button, CURRENCY_PREFIX, CurrencyPill, EditableNumber, EditableText, NumberField, MoneyField, Segmented, SliderField } from '../../components/inputs'
 import { Explain } from '../../components/overlays'
+import { cn } from '../../cn'
 import { formatPct, useMoney } from '../../format'
 
 const newId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10))
@@ -44,12 +46,22 @@ function listOf(d: Plan, target: ListTarget): Expense[] {
   return target === 'shared' ? d.shared.expenses : d.people.find((p) => p.id === target)!.expenses
 }
 
+function reorderExpenses(list: Expense[], activeId: string, overId: string) {
+  const from = list.findIndex((x) => x.id === activeId)
+  const to = list.findIndex((x) => x.id === overId)
+  if (from < 0 || to < 0 || from === to) return
+  const [item] = list.splice(from, 1)
+  list.splice(to, 0, item)
+}
+
 function ExpenseList({ target, title, subtitle, share }: { target: ListTarget; title: string; subtitle?: string; share?: number }) {
   const plan = usePlan()
   const update = usePlanStore((s) => s.update)
   const { money } = useMoney()
   const fx = plan.settings.fxCadPerUsd
   const items = listOf(plan, target)
+  const [draggingId, setDraggingId] = useState<string | null>(null)
+  const [overId, setOverId] = useState<string | null>(null)
   const edit = (id: string, fn: (e: Expense) => void) =>
     update((d) => {
       const e = listOf(d, target).find((x) => x.id === id)
@@ -80,8 +92,43 @@ function ExpenseList({ target, title, subtitle, share }: { target: ListTarget; t
               animate={{ opacity: 1, height: 'auto' }}
               exit={{ opacity: 0, height: 0 }}
               transition={{ duration: 0.2 }}
-              className="group flex items-center gap-2 rounded-xl px-2 py-1.5 hover:bg-surface"
+              onDragOver={(ev) => {
+                ev.preventDefault()
+                ev.dataTransfer.dropEffect = 'move'
+                if (draggingId && draggingId !== e.id) setOverId(e.id)
+              }}
+              onDragLeave={() => setOverId((id) => (id === e.id ? null : id))}
+              onDrop={(ev) => {
+                ev.preventDefault()
+                const fromId = ev.dataTransfer.getData('application/x-expense-id')
+                if (!fromId || fromId === e.id) return
+                update((d) => reorderExpenses(listOf(d, target), fromId, e.id))
+                setDraggingId(null)
+                setOverId(null)
+              }}
+              className={cn(
+                'group flex items-center gap-2 rounded-xl px-2 py-1.5 hover:bg-surface',
+                draggingId === e.id && 'opacity-50',
+                overId === e.id && draggingId !== e.id && 'ring-1 ring-accent/40 bg-accent/5',
+              )}
             >
+              <button
+                type="button"
+                draggable
+                aria-label={`Reorder ${e.name}`}
+                onDragStart={(ev) => {
+                  ev.dataTransfer.setData('application/x-expense-id', e.id)
+                  ev.dataTransfer.effectAllowed = 'move'
+                  setDraggingId(e.id)
+                }}
+                onDragEnd={() => {
+                  setDraggingId(null)
+                  setOverId(null)
+                }}
+                className="cursor-grab touch-none rounded-lg p-1 text-faint opacity-60 transition-opacity hover:bg-surface-2 hover:text-muted active:cursor-grabbing group-hover:opacity-100"
+              >
+                <GripVertical size={16} aria-hidden />
+              </button>
               <CategoryPicker value={e.category} onChange={(v) => edit(e.id, (x) => void (x.category = v))} />
               <div className="min-w-0 flex-1">
                 <EditableText value={e.name} onChange={(v) => edit(e.id, (x) => void (x.name = v))} className="w-full" />
