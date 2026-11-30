@@ -2,10 +2,10 @@ import { GripVertical, Plus, Trash2 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
 import { Select } from 'radix-ui'
-import type { Currency, Debt, Expense, PersonId, Plan, Scope } from '../../../model/types'
+import type { Currency, Debt, Expense, PersonId, Plan } from '../../../model/types'
 import { CATEGORIES } from '../../../model/categories'
 import { travelAnnual, splitWeights } from '../../../engine/budget'
-import { scopePeople } from '../../data'
+import { useUiStore } from '../../../store/uiStore'
 import { usePlanStore } from '../../../store/planStore'
 import { usePlan, usePlanResult } from '../../../store/selectors'
 import { Card, StatRow } from '../../components/Card'
@@ -311,31 +311,29 @@ function TravelCard() {
   )
 }
 
-function SavingsRates({ scope }: { scope: Scope }) {
+function SavingsSummaryFromAccounts() {
   const plan = usePlan()
   const r = usePlanResult()
-  const update = usePlanStore((s) => s.update)
+  const setPage = useUiStore((s) => s.setPage)
   const { money } = useMoney()
   return (
-    <div className="space-y-1">
-      {scopePeople(scope).map((id) => {
-        const p = plan.people.find((x) => x.id === id)!
-        const b = r.budgets[id]
+    <Card title="Savings rate" subtitle="Set in Accounts · used for projections and free to spend">
+      {plan.people.map((p) => {
+        const b = r.budgets[p.id]
+        const spendMo = Math.max(0, b.takeHome - b.savings)
         return (
-          <SliderField
-            key={id}
-            label={scope === 'household' ? `${p.name} saves` : 'Savings rate'}
-            hint={`${money(b.savings)}/mo into accounts · ${money(Math.max(0, b.takeHome - b.savings))}/mo not in forecast · break-even ${formatPct(Math.max(0, b.breakEvenSavingsRatePct), 0)}`}
-            value={p.savingsRatePct}
-            onChange={(v) => update((d) => void (d.people.find((x) => x.id === id)!.savingsRatePct = v))}
-            min={0}
-            max={90}
-            suffix="%"
+          <StatRow
+            key={p.id}
+            label={`${p.name} · ${formatPct(b.savingsRatePct, 0)} saved`}
+            value={`${money(b.savings)}/mo to accounts · ${money(spendMo)}/mo spend-side`}
+            hint="Spend-side is not in the forecast"
           />
         )
       })}
-      <p className="text-[11px] leading-relaxed text-faint">Only the saved slice is contributed in projections; spend-side take-home is not invested or compounded.</p>
-    </div>
+      <Button size="sm" variant="outline" className="mt-3 w-full" onClick={() => setPage('setup', 'accounts')}>
+        Edit in Accounts
+      </Button>
+    </Card>
   )
 }
 
@@ -354,9 +352,7 @@ export function BudgetSection() {
         <DebtsCard owners={['jerry', 'sophia']} />
       </div>
       <div className="col-span-12 space-y-5 xl:col-span-5">
-        <Card title="Savings rate" subtitle="Saved first from each take-home">
-          <SavingsRates scope="household" />
-        </Card>
+        <SavingsSummaryFromAccounts />
         <SplitCard />
         <TravelCard />
         <Card title="Monthly summary">
