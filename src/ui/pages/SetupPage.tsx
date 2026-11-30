@@ -8,6 +8,7 @@ import { useGoal, useMonthPlan, usePlan, usePlanResult } from '../../store/selec
 import { FINANCES_SECTIONS, GOALS_SECTIONS, SECTIONS, useUiStore } from '../../store/uiStore'
 import { cn } from '../cn'
 import { Badge } from '../components/feedback'
+import { Segmented } from '../components/inputs'
 import { formatCurrency, formatPct, useMoney } from '../format'
 import { AccountsSection } from './setup/AccountsSection'
 import { AssumptionsSection } from './setup/AssumptionsSection'
@@ -54,24 +55,28 @@ function useSummaries(): Record<SetupSection, string> {
   }
 }
 
-function SetupTabBar({ tab, onChange }: { tab: SetupTab; onChange: (t: SetupTab) => void }) {
-  const chip = (id: SetupTab, label: string) => (
-    <button
-      key={id}
-      type="button"
-      onClick={() => onChange(id)}
-      className={cn(
-        'rounded-xl px-4 py-2 text-sm font-medium transition-colors',
-        tab === id ? 'bg-accent/15 text-accent' : 'text-muted hover:bg-surface-2 hover:text-ink',
-      )}
-    >
-      {label}
-    </button>
-  )
+function SetupTopBar({
+  tab,
+  onTabChange,
+  showFinancesPeriod,
+}: {
+  tab: SetupTab
+  onTabChange: (t: SetupTab) => void
+  showFinancesPeriod: boolean
+}) {
   return (
-    <div className="glass flex flex-wrap gap-1 rounded-2xl p-1.5">
-      {chip('goals', 'Goals')}
-      {chip('finances', 'Finances')}
+    <div className="glass flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3 sm:gap-4">
+      <Segmented
+        size="md"
+        value={tab}
+        onChange={onTabChange}
+        options={[
+          { value: 'goals', label: 'Goals' },
+          { value: 'finances', label: 'Finances' },
+        ]}
+        className="shrink-0"
+      />
+      {showFinancesPeriod && <FinancesPeriodChips className="ml-auto w-full min-[520px]:w-auto min-[520px]:max-w-[50%]" />}
     </div>
   )
 }
@@ -138,15 +143,15 @@ export function SetupPage() {
 
   return (
     <div className="space-y-3">
-      <SetupTabBar
+      <SetupTopBar
         tab={setupTab}
-        onChange={(tab) => {
+        showFinancesPeriod={setupTab === 'finances'}
+        onTabChange={(tab) => {
           setSetupTab(tab)
           const list = tab === 'goals' ? GOALS_SECTIONS : FINANCES_SECTIONS
           if (target && !list.includes(target)) useUiStore.getState().setPage('setup', list[0])
         }}
       />
-      {setupTab === 'finances' && <FinancesPeriodChips />}
       {sections.map((id) => (
         <Section
           key={id}
