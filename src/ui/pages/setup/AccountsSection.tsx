@@ -331,20 +331,17 @@ function PersonSavingsCard({ id, r }: { id: PersonId; r: PlanResult }) {
   return (
     <Card
       title={`${person.name}’s savings`}
-      subtitle={`${formatPct(s.savingsRateOfGross * 100, 0)} of gross to accounts · ${money(Math.max(0, b.takeHome - b.savings))}/mo spend-side (not in forecast)`}
+      subtitle={`${money(b.savings)}/mo saved · ${money(Math.max(0, b.takeHome - b.savings))}/mo spending`}
     >
       <SliderField
-        label="Savings rate"
-        hint={`${money(b.savings)}/mo saved from take-home · break-even ${formatPct(Math.max(0, b.breakEvenSavingsRatePct), 0)}`}
+        label="Savings rate (% of take-home)"
+        hint={`${money(b.savings)}/mo · break-even ${formatPct(Math.max(0, b.breakEvenSavingsRatePct), 0)}`}
         value={person.savingsRatePct}
         onChange={(v) => setPerson((p) => void (p.savingsRatePct = v))}
         min={0}
-        max={90}
+        max={100}
         suffix="%"
       />
-      <p className="text-[11px] leading-relaxed text-faint">
-        Only the saved slice below hits your accounts in the forecast (with returns). The rest of take-home is for spending and isn’t compounded.
-      </p>
 
       <div className="mt-4 flex items-baseline justify-between">
         <span className="text-xs font-semibold tracking-wide text-muted uppercase">Savings go to</span>
@@ -378,7 +375,6 @@ function PersonSavingsCard({ id, r }: { id: PersonId; r: PlanResult }) {
           </Button>
         )}
       </div>
-      <p className="mt-2 text-[11px] leading-relaxed text-faint">IRA (Pay & benefits) and Canadian account caps are funded before this split. Returns follow each account’s settings.</p>
     </Card>
   )
 }
