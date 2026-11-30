@@ -179,9 +179,9 @@ export interface Person {
   income: PersonIncome
   payroll: PersonPayroll
   ira: PersonIra
-  /** % of monthly take-home saved first ("pay yourself first"). */
+  /** % of monthly take-home saved first; only this slice flows into accounts in projections. */
   savingsRatePct: number
-  /** Where take-home savings go after the IRA contribution. */
+  /** Where take-home savings go after the IRA contribution (brokerage, cash, etc.). */
   savingsAllocation: SavingsAllocation[]
   expenses: Expense[]
   /** Payroll benefit fields collapsed in the Pay setup section. */

@@ -4,6 +4,7 @@ import { Select } from 'radix-ui'
 import type { Currency, Debt, Expense, PersonId, Plan, Scope } from '../../../model/types'
 import { CATEGORIES } from '../../../model/categories'
 import { travelAnnual, splitWeights } from '../../../engine/budget'
+import { scopePeople } from '../../data'
 import { usePlanStore } from '../../../store/planStore'
 import { usePlan, usePlanResult } from '../../../store/selectors'
 import { Card, StatRow } from '../../components/Card'
@@ -12,7 +13,6 @@ import { Badge } from '../../components/feedback'
 import { Button, CURRENCY_PREFIX, CurrencyPill, EditableNumber, EditableText, NumberField, MoneyField, Segmented, SliderField } from '../../components/inputs'
 import { Explain } from '../../components/overlays'
 import { formatPct, useMoney } from '../../format'
-import { scopePeople } from '../../data'
 
 const newId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10))
 
@@ -278,7 +278,7 @@ function SavingsRates({ scope }: { scope: Scope }) {
           <SliderField
             key={id}
             label={scope === 'household' ? `${p.name} saves` : 'Savings rate'}
-            hint={`${money(b.savings)}/mo · break-even ${formatPct(Math.max(0, b.breakEvenSavingsRatePct), 0)}`}
+            hint={`${money(b.savings)}/mo into accounts · ${money(Math.max(0, b.takeHome - b.savings))}/mo not in forecast · break-even ${formatPct(Math.max(0, b.breakEvenSavingsRatePct), 0)}`}
             value={p.savingsRatePct}
             onChange={(v) => update((d) => void (d.people.find((x) => x.id === id)!.savingsRatePct = v))}
             min={0}
@@ -287,6 +287,7 @@ function SavingsRates({ scope }: { scope: Scope }) {
           />
         )
       })}
+      <p className="text-[11px] leading-relaxed text-faint">Only the saved slice is contributed in projections; spend-side take-home is not invested or compounded.</p>
     </div>
   )
 }

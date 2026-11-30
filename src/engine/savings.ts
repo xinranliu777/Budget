@@ -10,7 +10,10 @@ export interface SavingsResult {
   byBucket: Record<Bucket, number>
   /** Everything flowing into accounts, including employer money and net rental cash flow. */
   totalAnnual: number
+  /** Take-home saved (savings rate × 12 + bonus) before IRA/allocation split. */
   takeHomeSavingsAnnual: number
+  /** Remaining take-home pool after IRA & Canadian caps, split by `savingsAllocation`. */
+  postIraPoolAnnual: number
   rentalCashFlowAnnual: number
   /** Mortgage principal repaid (owner's share) — savings that build property equity. */
   equityBuildAnnual: number
@@ -64,12 +67,13 @@ export function computeSavings(i: SavingsInputs): SavingsResult {
     pool -= contrib
   }
 
+  const postIraPoolAnnual = Math.max(0, pool)
   const allocation = person.savingsAllocation.filter((s) => s.pct > 0)
   const totalPct = allocation.reduce((a, s) => a + s.pct, 0)
   if (allocation.length === 0 || totalPct <= 0) {
-    add(byAccount, resolveAccountId(plan, owner, 'brokerage'), pool)
+    add(byAccount, resolveAccountId(plan, owner, 'brokerage'), postIraPoolAnnual)
   } else {
-    for (const s of allocation) add(byAccount, s.accountId, (pool * s.pct) / totalPct)
+    for (const s of allocation) add(byAccount, s.accountId, (postIraPoolAnnual * s.pct) / totalPct)
   }
 
   const byBucket = bucketsOf(plan, byAccount)
@@ -81,6 +85,7 @@ export function computeSavings(i: SavingsInputs): SavingsResult {
     byBucket,
     totalAnnual,
     takeHomeSavingsAnnual,
+    postIraPoolAnnual,
     rentalCashFlowAnnual: i.rentalCashFlowAnnual,
     equityBuildAnnual: i.equityBuildAnnual,
     employerAnnual: c.match + c.hsaEmployer,
@@ -103,6 +108,7 @@ export function mergeSavings(plan: Plan, a: SavingsResult, b: SavingsResult, ext
     byBucket,
     totalAnnual,
     takeHomeSavingsAnnual: a.takeHomeSavingsAnnual + b.takeHomeSavingsAnnual,
+    postIraPoolAnnual: a.postIraPoolAnnual + b.postIraPoolAnnual,
     rentalCashFlowAnnual: a.rentalCashFlowAnnual + b.rentalCashFlowAnnual,
     equityBuildAnnual: equity,
     employerAnnual: a.employerAnnual + b.employerAnnual,
