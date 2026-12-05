@@ -1,10 +1,15 @@
 import { produce } from 'immer'
 import { History, Plus, RefreshCw, RotateCcw, Trash2, Wallet } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Bar, CartesianGrid, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { ensurePeriodSnapshots } from '../../engine/accountSnapshots'
 import { addMonths, createBaseline, hasCheckIn, monthActual } from '../../engine/actuals'
-import { matchedBalances, type RemoteBalance } from '../../engine/bankSync'
+import {
+  bankLinkFromSelect,
+  bankLinkSelectValue,
+  matchedBalances,
+  type RemoteBalance,
+} from '../../engine/bankSync'
 import { projectPlan } from '../../engine/projection'
 import type { Plan } from '../../model/types'
 import { usePlanStore } from '../../store/planStore'
@@ -144,13 +149,20 @@ function MonthsChart({ rows }: { rows: string[] }) {
   )
 }
 
-function saveBalances(plan: Plan, date: string, balances: Record<string, number>) {
+function saveBalances(
+  plan: Plan,
+  date: string,
+  balances: Record<string, number>,
+  debtBalances: Record<string, number>,
+) {
   const next = produce(plan, (d) => {
     for (const a of d.accounts) if (typeof balances[a.id] === 'number') a.balance = balances[a.id]
+    for (const debt of d.debts) if (typeof debtBalances[debt.id] === 'number') debt.balance = debtBalances[debt.id]
   })
   const baseline = plan.actuals.baseline ?? createBaseline(projectPlan(next), date.slice(0, 7))
   usePlanStore.getState().update((d) => {
     for (const a of d.accounts) if (typeof balances[a.id] === 'number') a.balance = balances[a.id]
+    for (const debt of d.debts) if (typeof debtBalances[debt.id] === 'number') debt.balance = debtBalances[debt.id]
     d.actuals.snapshots.push({ id: `snap-${newId()}`, date, balances })
     d.actuals.baseline = baseline
     ensurePeriodSnapshots(d)
@@ -186,7 +198,9 @@ function BalancesDrawer() {
   const open = useUiStore((s) => s.balancesOpen)
   const setOpen = useUiStore((s) => s.setBalancesOpen)
   const [draft, setDraft] = useState<Record<string, number>>({})
+  const [debtDraft, setDebtDraft] = useState<Record<string, number>>({})
   const [base, setBase] = useState<Record<string, number>>({})
+  const [debtBase, setDebtBase] = useState<Record<string, number>>({})
   const [date, setDate] = useState(todayIso)
   const [wasOpen, setWasOpen] = useState(false)
   const [secret, setSecret] = useState(() => readSyncToken(plan))
@@ -195,12 +209,17 @@ function BalancesDrawer() {
   const [notices, setNotices] = useState<string[]>([])
   const [syncError, setSyncError] = useState<string | null>(null)
   const [syncing, setSyncing] = useState(false)
+  const autoFetched = useRef(false)
+  const debtRows = plan.debts.map((d) => ({ id: d.id, name: d.name, currency: d.currency }))
   if (open !== wasOpen) {
     setWasOpen(open)
     if (open) {
       const starting = Object.fromEntries(plan.accounts.map((a) => [a.id, a.balance]))
+      const debtStarting = Object.fromEntries(plan.debts.map((d) => [d.id, d.balance ?? 0]))
       setBase(starting)
+      setDebtBase(debtStarting)
       setDraft(starting)
+      setDebtDraft(debtStarting)
       setDate(todayIso())
       setRemote(null)
       setNotices([])
@@ -216,9 +235,10 @@ function BalancesDrawer() {
     }
   }
 
-  const applyRemote = (list: RemoteBalance[], warnings: string[]) => {
-    const { balances, notices: problems } = matchedBalances(plan.accounts, plan.actuals.bankLinks, list)
+  const applyRemote = (list: RemoteBalance[], warnings: string[], links = plan.actuals.bankLinks) => {
+    const { balances, debtBalances, notices: problems } = matchedBalances(plan.accounts, debtRows, links, list)
     setDraft((d) => overlayDraft(base, d, balances))
+    setDebtDraft((d) => overlayDraft(debtBase, d, debtBalances))
     setNotices([...warnings, ...problems])
     const latest = Math.max(0, ...list.map((a) => a.balanceDate ?? 0))
     if (latest > 0) {
@@ -227,11 +247,12 @@ function BalancesDrawer() {
     }
   }
 
-  const fetchBalances = async () => {
+  const fetchBalances = async (token = secret.trim()) => {
+    if (!token) return
     setSyncing(true)
     setSyncError(null)
     try {
-      const res = await fetch('/api/balances', { headers: { Authorization: `Bearer ${secret.trim()}` } })
+      const res = await fetch('/api/balances', { headers: { Authorization: `Bearer ${token}` } })
       const body = (await res.json().catch(() => null)) as { accounts?: RemoteBalance[]; warnings?: string[]; error?: string } | null
       if (!res.ok || !body?.accounts) throw new Error(body?.error ?? 'Could not fetch balances.')
       setRemote(body.accounts)
@@ -243,15 +264,30 @@ function BalancesDrawer() {
     }
   }
 
-  const setLink = (simplefinId: string, accountId: string | null) => {
-    const links = { ...plan.actuals.bankLinks, [simplefinId]: { accountId } }
-    update((d) => void (d.actuals.bankLinks[simplefinId] = { accountId }))
-    if (remote) {
-      const { balances, notices: problems } = matchedBalances(plan.accounts, links, remote)
-      setDraft((d) => overlayDraft(base, d, balances))
-      setNotices(problems)
+  useEffect(() => {
+    if (!open) {
+      autoFetched.current = false
+      return
     }
+    if (autoFetched.current || editToken || !secret.trim()) return
+    autoFetched.current = true
+    void fetchBalances(secret.trim())
+  }, [open, editToken, secret])
+
+  const setLink = (simplefinId: string, selectValue: string) => {
+    const link = bankLinkFromSelect(selectValue)
+    if (!link) return
+    const links = { ...plan.actuals.bankLinks, [simplefinId]: link }
+    update((d) => void (d.actuals.bankLinks[simplefinId] = link))
+    if (remote) applyRemote(remote, [], links)
   }
+
+  const linkOptions = [
+    { value: 'choose', label: 'Choose' },
+    { value: 'skip', label: "Don't sync" },
+    ...plan.accounts.map((a) => ({ value: `account:${a.id}`, label: a.name })),
+    ...plan.debts.map((d) => ({ value: `debt:${d.id}`, label: `${d.name} (debt)` })),
+  ]
   return (
     <Drawer open={open} onOpenChange={setOpen} title="Update balances" description="Enter each account’s balance today, in its own currency.">
       <div className="mb-4 flex items-center justify-between gap-3 border-b border-line pb-3">
@@ -267,7 +303,7 @@ function BalancesDrawer() {
       <div className="mb-5 rounded-xl border border-line bg-surface/40 p-3">
         <div className="text-xs font-semibold tracking-wide text-muted uppercase">From your bank</div>
         <p className="mt-1 text-xs leading-relaxed text-faint">
-          Fetches balances only (not transactions). Pair each bank account with a plan account below; mappings are saved in your plan.
+          Balances only — no transactions. Link each bank row to a Setup account (positive) or debt / credit card (negative). Mappings save with your plan; we fetch automatically when you open this sheet.
         </p>
         {secret.trim() && !editToken ? (
           <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -275,7 +311,7 @@ function BalancesDrawer() {
             <Button size="sm" variant="outline" onClick={() => setEditToken(true)}>
               Change
             </Button>
-            <Button size="sm" variant="outline" disabled={syncing} onClick={() => void fetchBalances()}>
+            <Button size="sm" variant="outline" disabled={syncing} onClick={() => void fetchBalances(secret.trim())}>
               <RefreshCw size={13} className={syncing ? 'animate-spin' : undefined} /> {syncing ? 'Fetching' : 'Fetch balances'}
             </Button>
           </div>
@@ -316,11 +352,10 @@ function BalancesDrawer() {
         {remote && remote.length > 0 && (
           <div className="mt-3 space-y-2">
             {remote.map((r) => {
-              const link = plan.actuals.bankLinks[r.id]
-              const value = link === undefined ? 'choose' : (link.accountId ?? 'skip')
+              const value = bankLinkSelectValue(plan.actuals.bankLinks[r.id])
               return (
                 <div key={r.id} className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <div className="truncate text-sm text-ink">{r.name}</div>
                     <div className="num text-[11px] text-faint">
                       {r.org ? `${r.org} · ` : ''}
@@ -329,13 +364,9 @@ function BalancesDrawer() {
                   </div>
                   <SelectMenu
                     value={value}
-                    onChange={(v) => v !== 'choose' && setLink(r.id, v === 'skip' ? null : v)}
+                    onChange={(v) => v !== 'choose' && setLink(r.id, v)}
                     ariaLabel={`Where ${r.name} goes`}
-                    options={[
-                      { value: 'choose', label: 'Choose' },
-                      { value: 'skip', label: "Don't sync" },
-                      ...plan.accounts.map((a) => ({ value: a.id, label: a.name })),
-                    ]}
+                    options={linkOptions}
                   />
                 </div>
               )
@@ -359,13 +390,39 @@ function BalancesDrawer() {
         ))}
       </div>
       {plan.accounts.length === 0 && <p className="text-sm text-faint">Add accounts in Setup first.</p>}
+      {plan.debts.length > 0 && (
+        <div className="mt-6 space-y-0.5 border-t border-line pt-4">
+          <div className="mb-2 text-xs font-semibold tracking-wide text-muted uppercase">Debts owed</div>
+          {plan.debts.map((d) => (
+            <div key={d.id} className="flex items-center justify-between gap-3 border-b border-line py-1.5 last:border-0">
+              <div className="min-w-0 truncate text-sm text-ink">{d.name}</div>
+              <div className="flex items-center gap-1">
+                <EditableNumber
+                  value={debtDraft[d.id] ?? d.balance ?? 0}
+                  onChange={(v) => setDebtDraft((prev) => ({ ...prev, [d.id]: v }))}
+                  prefix={CURRENCY_PREFIX[d.currency]}
+                  min={0}
+                  step={100}
+                  ariaLabel={`${d.name} balance owed`}
+                />
+                <CurrencyPill value={d.currency} />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
       <div className="mt-6 flex justify-end gap-2">
         <Button onClick={() => setOpen(false)}>Cancel</Button>
         <Button
           variant="primary"
-          disabled={plan.accounts.length === 0}
+          disabled={plan.accounts.length === 0 && plan.debts.length === 0}
           onClick={() => {
-            saveBalances(plan, date, Object.fromEntries(plan.accounts.map((a) => [a.id, draft[a.id] ?? a.balance])))
+            saveBalances(
+              plan,
+              date,
+              Object.fromEntries(plan.accounts.map((a) => [a.id, draft[a.id] ?? a.balance])),
+              Object.fromEntries(plan.debts.map((d) => [d.id, debtDraft[d.id] ?? d.balance ?? 0])),
+            )
             setOpen(false)
           }}
         >
@@ -389,9 +446,14 @@ function SnapshotsCard() {
       title="Balance updates"
       subtitle={baseline ? `Baseline from ${monthLabel(baseline.startMonth)}` : 'Your first update sets the baseline to compare against'}
       action={
-        <Button size="sm" variant="primary" onClick={() => setOpen(true)}>
-          <Wallet size={14} /> Update balances
-        </Button>
+        <div className="flex gap-2">
+          <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+            <RefreshCw size={14} /> Sync from bank
+          </Button>
+          <Button size="sm" variant="primary" onClick={() => setOpen(true)}>
+            <Wallet size={14} /> Update balances
+          </Button>
+        </div>
       }
     >
       {snaps.length === 0 ? (

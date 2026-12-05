@@ -223,7 +223,7 @@ function DebtsCard({ owners }: { owners: PersonId[] }) {
           )
         })}
       </div>
-      <Button size="sm" className="mt-2" onClick={() => update((p) => void p.debts.push({ id: `debt-${newId()}`, name: 'New loan', ownerId: owners[0], balance: null, annualRatePct: 5, monthlyPayment: 0, currency: 'USD' }))}>
+      <Button size="sm" className="mt-2" onClick={() => update((p) => void p.debts.push({ id: `debt-${newId()}`, name: 'Credit card', ownerId: owners[0], balance: null, annualRatePct: 0, monthlyPayment: 0, currency: 'USD' }))}>
         <Plus size={14} /> Add debt
       </Button>
     </Card>
