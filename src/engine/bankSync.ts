@@ -10,13 +10,28 @@ export interface RemoteBalance {
 }
 
 export interface BankLinkRef {
+  /** Plan asset account, or null if linked to a debt or skipped. */
   accountId: string | null
+  /** Plan debt (e.g. credit card); amount owed is |negative bank balance|. */
+  debtId?: string | null
 }
 
 export interface LinkedAccount {
   id: string
   name: string
   currency: string
+}
+
+export interface LinkedDebt {
+  id: string
+  name: string
+  currency: string
+}
+
+export interface MatchedBalanceResult {
+  balances: Record<string, number>
+  debtBalances: Record<string, number>
+  notices: string[]
 }
 
 export function parseRemoteBalances(raw: unknown): { accounts: RemoteBalance[]; warnings: string[] } {
@@ -52,23 +67,41 @@ function stringField(o: Record<string, unknown>, key: string): string | null {
   return typeof o[key] === 'string' && o[key] ? (o[key] as string) : null
 }
 
-/** Balances to write, in the Tandem account's own currency. Problems are described and skipped. */
+function isSkipped(link: BankLinkRef): boolean {
+  return link.accountId === null && !link.debtId
+}
+
+/** Apply SimpleFIN balances to linked plan accounts (assets ≥ 0) and debts (amount owed ≥ 0). */
 export function matchedBalances(
   accounts: LinkedAccount[],
+  debts: LinkedDebt[],
   links: Record<string, BankLinkRef | undefined>,
   remote: RemoteBalance[],
-): { balances: Record<string, number>; notices: string[] } {
-  const byTarget = new Map<string, RemoteBalance[]>()
+): MatchedBalanceResult {
+  const accountGroups = new Map<string, RemoteBalance[]>()
+  const debtGroups = new Map<string, RemoteBalance[]>()
+
   for (const r of remote) {
     const link = links[r.id]
-    if (!link || link.accountId === null) continue
-    const list = byTarget.get(link.accountId) ?? []
-    list.push(r)
-    byTarget.set(link.accountId, list)
+    if (!link || isSkipped(link)) continue
+    if (link.debtId) {
+      const list = debtGroups.get(link.debtId) ?? []
+      list.push(r)
+      debtGroups.set(link.debtId, list)
+      continue
+    }
+    if (link.accountId) {
+      const list = accountGroups.get(link.accountId) ?? []
+      list.push(r)
+      accountGroups.set(link.accountId, list)
+    }
   }
+
   const balances: Record<string, number> = {}
+  const debtBalances: Record<string, number> = {}
   const notices: string[] = []
-  for (const [accountId, group] of byTarget) {
+
+  for (const [accountId, group] of accountGroups) {
     const acc = accounts.find((a) => a.id === accountId)
     const names = group.map((g) => g.name).join(' and ')
     if (!acc) {
@@ -85,10 +118,54 @@ export function matchedBalances(
       continue
     }
     if (r.balance < 0) {
-      notices.push(`${r.name} has a negative balance, so ${acc.name} was left unchanged.`)
+      notices.push(`${r.name} has a negative balance — link it to a debt (credit card) instead of ${acc.name}.`)
       continue
     }
-    balances[acc.id] = Math.round(r.balance * 100) / 100
+    balances[acc.id] = roundMoney(r.balance)
   }
-  return { balances, notices }
+
+  for (const [debtId, group] of debtGroups) {
+    const debt = debts.find((d) => d.id === debtId)
+    const names = group.map((g) => g.name).join(' and ')
+    if (!debt) {
+      notices.push(`${names} is linked to a debt that no longer exists.`)
+      continue
+    }
+    if (group.length > 1) {
+      notices.push(`${names} both point at ${debt.name}, so neither was applied.`)
+      continue
+    }
+    const r = group[0]
+    if (r.currency !== debt.currency) {
+      notices.push(`${r.name} is in ${r.currency}, but ${debt.name} is ${debt.currency}.`)
+      continue
+    }
+    if (r.balance > 0) {
+      debtBalances[debt.id] = 0
+      notices.push(`${r.name} has a credit balance; ${debt.name} was set to $0 owed.`)
+      continue
+    }
+    debtBalances[debt.id] = roundMoney(Math.abs(r.balance))
+  }
+
+  return { balances, debtBalances, notices }
+}
+
+function roundMoney(n: number): number {
+  return Math.round(n * 100) / 100
+}
+
+export function bankLinkSelectValue(link: BankLinkRef | undefined): string {
+  if (link === undefined) return 'choose'
+  if (link.debtId) return `debt:${link.debtId}`
+  if (link.accountId) return `account:${link.accountId}`
+  return 'skip'
+}
+
+export function bankLinkFromSelect(value: string): BankLinkRef | null {
+  if (value === 'choose') return null
+  if (value === 'skip') return { accountId: null }
+  if (value.startsWith('debt:')) return { accountId: null, debtId: value.slice(5) }
+  if (value.startsWith('account:')) return { accountId: value.slice(8) }
+  return { accountId: null }
 }

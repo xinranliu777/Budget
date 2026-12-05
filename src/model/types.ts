@@ -70,9 +70,10 @@ export interface Baseline {
   invested: Record<Scope, number[]>
 }
 
-/** A SimpleFIN account mapped onto a Tandem account. `accountId` null means "don't sync". */
+/** SimpleFIN account → plan asset (`accountId`) or liability (`debtId`). Both null = don't sync. */
 export interface BankLink {
   accountId: string | null
+  debtId?: string | null
 }
 
 export interface Actuals {

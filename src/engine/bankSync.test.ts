@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { matchedBalances, parseRemoteBalances } from './bankSync'
+import { bankLinkFromSelect, bankLinkSelectValue, matchedBalances, parseRemoteBalances } from './bankSync'
 import { accountsUrl, balancesResponse } from '../server/simplefin'
 
 const accounts = [
   { id: 'brokerage', name: 'Brokerage', currency: 'USD' },
   { id: 'tfsa', name: 'TFSA', currency: 'CAD' },
 ]
+const debts = [{ id: 'card', name: 'Chase card', currency: 'USD' }]
 
 describe('accountsUrl', () => {
   it('points at balances only and keeps the access path', () => {
@@ -56,6 +57,16 @@ describe('parseRemoteBalances', () => {
   })
 })
 
+describe('bankLinkSelectValue', () => {
+  it('round-trips account and debt targets', () => {
+    expect(bankLinkSelectValue({ accountId: 'brokerage' })).toBe('account:brokerage')
+    expect(bankLinkSelectValue({ accountId: null, debtId: 'card' })).toBe('debt:card')
+    expect(bankLinkSelectValue({ accountId: null })).toBe('skip')
+    expect(bankLinkFromSelect('account:brokerage')).toEqual({ accountId: 'brokerage' })
+    expect(bankLinkFromSelect('debt:card')).toEqual({ accountId: null, debtId: 'card' })
+  })
+})
+
 describe('matchedBalances', () => {
   const remote = [
     { id: 's1', name: 'Checking', currency: 'USD', balance: 1250.5, org: 'Chase', balanceDate: null },
@@ -63,18 +74,30 @@ describe('matchedBalances', () => {
     { id: 's3', name: 'Card', currency: 'USD', balance: -40, org: null, balanceDate: null },
   ]
 
-  it('fills linked accounts in their own currency', () => {
-    const links = { s1: { accountId: 'brokerage' }, s2: { accountId: 'tfsa' }, s3: { accountId: null } }
-    expect(matchedBalances(accounts, links, remote)).toEqual({
+  it('fills linked accounts and debts in their own currency', () => {
+    const links = {
+      s1: { accountId: 'brokerage' },
+      s2: { accountId: 'tfsa' },
+      s3: { accountId: null, debtId: 'card' },
+    }
+    expect(matchedBalances(accounts, debts, links, remote)).toEqual({
       balances: { brokerage: 1250.5, tfsa: 800 },
+      debtBalances: { card: 40 },
       notices: [],
     })
   })
 
-  it('skips a negative balance and two bank accounts pointing at one account', () => {
-    const links = { s1: { accountId: 'tfsa' }, s2: { accountId: 'tfsa' }, s3: { accountId: 'brokerage' } }
-    const result = matchedBalances(accounts, links, remote)
+  it('routes negative balances on asset links to a notice', () => {
+    const links = { s3: { accountId: 'brokerage' } }
+    const result = matchedBalances(accounts, debts, links, remote)
     expect(result.balances).toEqual({})
-    expect(result.notices).toHaveLength(2)
+    expect(result.notices[0]).toContain('debt')
+  })
+
+  it('skips two bank accounts pointing at one plan account', () => {
+    const links = { s1: { accountId: 'tfsa' }, s2: { accountId: 'tfsa' } }
+    const result = matchedBalances(accounts, debts, links, remote)
+    expect(result.balances).toEqual({})
+    expect(result.notices).toHaveLength(1)
   })
 })

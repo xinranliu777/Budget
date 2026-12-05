@@ -43,7 +43,9 @@ export function migratePlan(raw: unknown): Plan {
   const bankLinks: Plan['actuals']['bankLinks'] = {}
   for (const [id, link] of Object.entries(isRecord(plan.actuals.bankLinks) ? plan.actuals.bankLinks : {})) {
     if (!isRecord(link)) continue
-    bankLinks[id] = { accountId: typeof link.accountId === 'string' && link.accountId ? link.accountId : null }
+    const accountId = typeof link.accountId === 'string' && link.accountId ? link.accountId : null
+    const debtId = typeof link.debtId === 'string' && link.debtId ? link.debtId : undefined
+    bankLinks[id] = debtId ? { accountId: null, debtId } : { accountId }
   }
   const bankSyncToken =
     typeof (plan.actuals as { bankSyncToken?: unknown }).bankSyncToken === 'string'
