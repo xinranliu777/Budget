@@ -1,6 +1,6 @@
 import { produce } from 'immer'
 import { History, Plus, RefreshCw, RotateCcw, Trash2, Wallet } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Bar, CartesianGrid, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { ensurePeriodSnapshots } from '../../engine/accountSnapshots'
 import { addMonths, createBaseline, hasCheckIn, monthActual } from '../../engine/actuals'
@@ -209,7 +209,6 @@ function BalancesDrawer() {
   const [notices, setNotices] = useState<string[]>([])
   const [syncError, setSyncError] = useState<string | null>(null)
   const [syncing, setSyncing] = useState(false)
-  const autoFetched = useRef(false)
   const debtRows = plan.debts.map((d) => ({ id: d.id, name: d.name, currency: d.currency }))
   if (open !== wasOpen) {
     setWasOpen(open)
@@ -264,16 +263,6 @@ function BalancesDrawer() {
     }
   }
 
-  useEffect(() => {
-    if (!open) {
-      autoFetched.current = false
-      return
-    }
-    if (autoFetched.current || editToken || !secret.trim()) return
-    autoFetched.current = true
-    void fetchBalances(secret.trim())
-  }, [open, editToken, secret])
-
   const setLink = (simplefinId: string, selectValue: string) => {
     const link = bankLinkFromSelect(selectValue)
     if (!link) return
@@ -303,7 +292,7 @@ function BalancesDrawer() {
       <div className="mb-5 rounded-xl border border-line bg-surface/40 p-3">
         <div className="text-xs font-semibold tracking-wide text-muted uppercase">From your bank</div>
         <p className="mt-1 text-xs leading-relaxed text-faint">
-          Balances only — no transactions. Link each bank row to a Setup account (positive) or debt / credit card (negative). Mappings save with your plan; we fetch automatically when you open this sheet.
+          Balances only — no transactions. Link each bank row to a Setup account (positive) or debt / credit card (negative). Mappings save with your plan. Use **Fetch balances** when you want fresh numbers.
         </p>
         {secret.trim() && !editToken ? (
           <div className="mt-2 flex flex-wrap items-center gap-2">
