@@ -292,7 +292,7 @@ function BalancesDrawer() {
       <div className="mb-5 rounded-xl border border-line bg-surface/40 p-3">
         <div className="text-xs font-semibold tracking-wide text-muted uppercase">From your bank</div>
         <p className="mt-1 text-xs leading-relaxed text-faint">
-          Balances only — no transactions. Link each bank row to a Setup account (positive) or debt / credit card (negative). Mappings save with your plan. Use **Fetch balances** when you want fresh numbers.
+          Balances only — no transactions. Link each bank row to a Setup account (positive) or debt / credit card (negative). Mappings save with your plan. Tap Fetch balances when you want fresh numbers.
         </p>
         {secret.trim() && !editToken ? (
           <div className="mt-2 flex flex-wrap items-center gap-2">
