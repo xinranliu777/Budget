@@ -1,4 +1,9 @@
 import { parseRemoteBalances, type RemoteBalance } from '../engine/bankSync.ts'
+import {
+  authorizeBalancesRequest,
+  balancesApiConfigured,
+  type BalancesAuthConfig,
+} from './balancesAuth.ts'
 
 export interface BalancesBody {
   accounts?: RemoteBalance[]
@@ -54,11 +59,14 @@ export async function balancesResponse(input: {
   method: string
   authorization: string | undefined
   accessUrl: string | undefined
-  syncSecret: string | undefined
+  auth: BalancesAuthConfig
 }): Promise<BalancesResult> {
   if (input.method !== 'GET') return { status: 405, body: { error: 'Method not allowed' } }
-  if (!input.accessUrl || !input.syncSecret) return { status: 503, body: { error: 'Sync is not configured on the server.' } }
-  if (input.authorization !== `Bearer ${input.syncSecret}`) return { status: 401, body: { error: 'That sync token does not match the server.' } }
+  if (!balancesApiConfigured(input.auth, input.accessUrl)) {
+    return { status: 503, body: { error: 'Sync is not configured on the server.' } }
+  }
+  const authResult = await authorizeBalancesRequest(input.authorization, input.auth)
+  if (!authResult.ok) return { status: authResult.status, body: { error: authResult.error } }
   try {
     const { accounts, warnings } = await fetchBalances(input.accessUrl)
     return { status: 200, body: { accounts, warnings } }

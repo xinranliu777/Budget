@@ -10,6 +10,8 @@ import {
   matchedBalances,
   type RemoteBalance,
 } from '../../engine/bankSync'
+import { balancesAuthorizationHeader } from '../../lib/fetchBankBalances'
+import { isSupabaseConfigured } from '../../lib/supabase'
 import { projectPlan } from '../../engine/projection'
 import type { Plan } from '../../model/types'
 import { usePlanStore } from '../../store/planStore'
@@ -204,7 +206,8 @@ function BalancesDrawer() {
   const [date, setDate] = useState(todayIso)
   const [wasOpen, setWasOpen] = useState(false)
   const [secret, setSecret] = useState(() => readSyncToken(plan))
-  const [editToken, setEditToken] = useState(false)
+  const [useManualSync, setUseManualSync] = useState(false)
+  const canUseSessionSync = isSupabaseConfigured()
   const [remote, setRemote] = useState<RemoteBalance[] | null>(null)
   const [notices, setNotices] = useState<string[]>([])
   const [syncError, setSyncError] = useState<string | null>(null)
@@ -230,7 +233,7 @@ function BalancesDrawer() {
         token = legacy
       }
       setSecret(token)
-      setEditToken(!token)
+      setUseManualSync(!canUseSessionSync)
     }
   }
 
@@ -246,12 +249,12 @@ function BalancesDrawer() {
     }
   }
 
-  const fetchBalances = async (token = secret.trim()) => {
-    if (!token) return
+  const fetchBalances = async () => {
     setSyncing(true)
     setSyncError(null)
     try {
-      const res = await fetch('/api/balances', { headers: { Authorization: `Bearer ${token}` } })
+      const authorization = await balancesAuthorizationHeader(useManualSync ? secret : undefined)
+      const res = await fetch('/api/balances', { headers: { Authorization: authorization } })
       const body = (await res.json().catch(() => null)) as { accounts?: RemoteBalance[]; warnings?: string[]; error?: string } | null
       if (!res.ok || !body?.accounts) throw new Error(body?.error ?? 'Could not fetch balances.')
       setRemote(body.accounts)
@@ -294,42 +297,49 @@ function BalancesDrawer() {
         <p className="mt-1 text-xs leading-relaxed text-faint">
           Balances only — no transactions. Link each bank row to a Setup account (positive) or debt / credit card (negative). Mappings save with your plan. Tap Fetch balances when you want fresh numbers.
         </p>
-        {secret.trim() && !editToken ? (
+        {canUseSessionSync && !useManualSync ? (
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <span className="text-xs text-muted">Sync token saved</span>
-            <Button size="sm" variant="outline" onClick={() => setEditToken(true)}>
-              Change
-            </Button>
-            <Button size="sm" variant="outline" disabled={syncing} onClick={() => void fetchBalances(secret.trim())}>
+            <span className="text-xs text-muted">Signed in — fetch uses the household SimpleFIN connection on the server.</span>
+            <Button size="sm" variant="outline" disabled={syncing} onClick={() => void fetchBalances()}>
               <RefreshCw size={13} className={syncing ? 'animate-spin' : undefined} /> {syncing ? 'Fetching' : 'Fetch balances'}
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setUseManualSync(true)}>
+              Use sync password
             </Button>
           </div>
         ) : (
-          <div className="mt-2 flex items-center gap-2">
-            <input
-              type="password"
-              value={secret}
-              autoComplete="off"
-              placeholder="Sync token"
-              aria-label="Sync token"
-              onChange={(e) => {
-                setSecret(e.target.value)
-                persistSyncToken(e.target.value, update)
-              }}
-              className="min-w-0 flex-1 rounded-lg bg-surface-2 px-2 py-1.5 text-sm text-ink outline-none focus:ring-1 focus:ring-accent/50"
-            />
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={!secret.trim() || syncing}
-              onClick={() => {
-                persistSyncToken(secret, update)
-                setEditToken(false)
-                void fetchBalances()
-              }}
-            >
-              <RefreshCw size={13} className={syncing ? 'animate-spin' : undefined} /> {syncing ? 'Fetching' : 'Save & fetch'}
-            </Button>
+          <div className="mt-2 space-y-2">
+            <div className="flex items-center gap-2">
+              <input
+                type="password"
+                value={secret}
+                autoComplete="off"
+                placeholder="Household sync password"
+                aria-label="Sync password"
+                onChange={(e) => {
+                  setSecret(e.target.value)
+                  persistSyncToken(e.target.value, update)
+                }}
+                className="min-w-0 flex-1 rounded-lg bg-surface-2 px-2 py-1.5 text-sm text-ink outline-none focus:ring-1 focus:ring-accent/50"
+              />
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!secret.trim() || syncing}
+                onClick={() => void fetchBalances()}
+              >
+                <RefreshCw size={13} className={syncing ? 'animate-spin' : undefined} /> {syncing ? 'Fetching' : 'Fetch'}
+              </Button>
+            </div>
+            {canUseSessionSync && (
+              <button
+                type="button"
+                className="text-xs text-muted hover:text-ink"
+                onClick={() => setUseManualSync(false)}
+              >
+                Use sign-in instead
+              </button>
+            )}
           </div>
         )}
         {syncError && <p className="mt-2 text-xs text-negative">{syncError}</p>}

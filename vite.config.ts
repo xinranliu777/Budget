@@ -2,6 +2,7 @@
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig, loadEnv, type Connect, type Plugin } from 'vite'
+import { balancesAuthConfigFromEnv } from './src/server/balancesAuth.ts'
 import { balancesResponse } from './src/server/simplefin.ts'
 
 /** Same /api/balances endpoint locally that Vercel serves from api/balances.ts. */
@@ -12,7 +13,7 @@ function balancesApi(): Plugin {
       method: req.method ?? 'GET',
       authorization: req.headers.authorization,
       accessUrl: env.SIMPLEFIN_ACCESS_URL,
-      syncSecret: env.SYNC_SECRET,
+      auth: balancesAuthConfigFromEnv(env),
     })
     res.statusCode = result.status
     res.setHeader('Content-Type', 'application/json')

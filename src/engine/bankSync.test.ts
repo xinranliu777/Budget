@@ -21,9 +21,11 @@ describe('accountsUrl', () => {
 
   it('refuses a request before calling SimpleFIN when the token or server is missing', async () => {
     const url = 'https://user:pass@bridge.simplefin.org/simplefin'
-    expect((await balancesResponse({ method: 'POST', authorization: 'Bearer s', accessUrl: url, syncSecret: 's' })).status).toBe(405)
-    expect((await balancesResponse({ method: 'GET', authorization: 'Bearer s', accessUrl: undefined, syncSecret: 's' })).status).toBe(503)
-    expect((await balancesResponse({ method: 'GET', authorization: 'Bearer wrong', accessUrl: url, syncSecret: 's' })).status).toBe(401)
+    const auth = { syncSecret: 's' }
+    expect((await balancesResponse({ method: 'POST', authorization: 'Bearer s', accessUrl: url, auth })).status).toBe(405)
+    expect((await balancesResponse({ method: 'GET', authorization: 'Bearer s', accessUrl: undefined, auth })).status).toBe(503)
+    expect((await balancesResponse({ method: 'GET', authorization: 'Bearer wrong', accessUrl: url, auth })).status).toBe(401)
+    expect((await balancesResponse({ method: 'GET', authorization: 'Bearer s', accessUrl: url, auth })).status).not.toBe(401)
   })
 
   it('rejects a URL that is not an access URL', () => {
