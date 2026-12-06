@@ -1,3 +1,4 @@
+import { balancesAuthConfigFromEnv } from '../src/server/balancesAuth.ts'
 import { balancesResponse } from '../src/server/simplefin.ts'
 
 interface NodeRequest {
@@ -16,7 +17,7 @@ export default async function handler(req: NodeRequest, res: NodeResponse) {
     method: req.method ?? 'GET',
     authorization: Array.isArray(header) ? header[0] : header,
     accessUrl: process.env.SIMPLEFIN_ACCESS_URL,
-    syncSecret: process.env.SYNC_SECRET,
+    auth: balancesAuthConfigFromEnv(process.env),
   })
   res.status(result.status).json(result.body)
 }

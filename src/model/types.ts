@@ -83,7 +83,7 @@ export interface Actuals {
   baseline: Baseline | null
   /** SimpleFIN account id → link. Missing id means it has never been chosen. */
   bankLinks: Record<string, BankLink>
-  /** Bearer token for /api/balances; synced with the household plan (same value as Vercel SYNC_SECRET). */
+  /** Optional household sync password when automatic SimpleFIN sync is not available for this login. */
   bankSyncToken?: string
 }
 
